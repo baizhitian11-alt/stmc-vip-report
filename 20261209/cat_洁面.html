@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>20261209 素材周报 · 专享完整版</title>
+<style>
+  :root {
+    --bg:#f6f3ee; --card:#fffdf9; --ink:#221f1a; --muted:#787166;
+    --line:#e6dfd3; --accent:#b45309; --accent-hover:#92400e; --err:#b91c1c;
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+    padding:20px; background:radial-gradient(circle at top,#fdfbf7,var(--bg));
+    color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  .wrap {
+    width:min(420px,100%); background:var(--card); border:1px solid var(--line);
+    border-radius:18px; padding:30px 28px 26px; box-shadow:0 18px 48px rgba(34,31,26,.08);
+  }
+  .badge {
+    display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600;
+    color:var(--accent); background:rgba(180,83,9,.09); border:1px solid rgba(180,83,9,.22);
+    padding:4px 10px; border-radius:999px; margin-bottom:14px;
+  }
+  h1 { margin:0 0 8px; font-size:21px; line-height:1.35; letter-spacing:-.2px; }
+  .sub { margin:0 0 22px; font-size:13px; line-height:1.6; color:var(--muted); }
+  label { display:block; font-size:12px; font-weight:600; color:#4b463d; margin:0 0 6px; }
+  input {
+    width:100%; padding:11px 13px; font-size:14px; border:1px solid var(--line);
+    border-radius:10px; background:#fff; color:var(--ink); outline:none; margin-bottom:14px;
+    transition:border-color .15s,box-shadow .15s;
+  }
+  input:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(180,83,9,.12); }
+  button.primary {
+    width:100%; padding:12px 16px; border:0; border-radius:10px; background:var(--accent);
+    color:#fff; font-size:15px; font-weight:600; cursor:pointer; transition:background .15s;
+  }
+  button.primary:hover { background:var(--accent-hover); }
+  button.primary:disabled { opacity:.65; cursor:not-allowed; }
+  .msg {
+    margin-top:12px; font-size:13px; line-height:1.5; min-height:20px; color:var(--muted);
+  }
+  .msg.err { color:var(--err); }
+  .foot {
+    margin-top:18px; padding-top:14px; border-top:1px dashed var(--line);
+    font-size:12px; color:var(--muted); display:flex; justify-content:space-between; align-items:center;
+  }
+  .portal-list { display:none; flex-direction:column; gap:10px; margin-top:6px; }
+  .wk-card {
+    display:flex; justify-content:space-between; align-items:center; padding:14px 16px;
+    border-radius:12px; border:1px solid var(--line); background:#fff; color:var(--ink);
+    text-decoration:none; transition:border-color .15s,transform .15s;
+  }
+  .wk-card:hover { border-color:var(--accent); transform:translateY(-1px); }
+  .wk-title { font-weight:700; font-size:15px; }
+  .wk-sub { font-size:12px; color:var(--muted); margin-top:2px; }
+  .wk-go { color:var(--accent); font-weight:600; font-size:13px; }
+  .portal-head {
+    display:none; justify-content:space-between; align-items:center; margin-bottom:14px;
+    padding:10px 12px; border-radius:10px; background:#f8f4ec; font-size:13px;
+  }
+  .btn-out {
+    background:none; border:1px solid var(--line); border-radius:7px; padding:4px 10px;
+    font-size:12px; color:var(--muted); cursor:pointer;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="badge">🔐 专享授权访问 · 加密保护</div>
+  <h1 id="pageTitle">20261209 素材周报 · 专享完整版</h1>
+  <p class="sub" id="pageSub">正在访问 20261209 完整版素材周报（含原视频链接），请输入专属账号与访问密码</p>
+
+  <div class="portal-head" id="portalHead">
+    <span id="portalUser"></span>
+    <button type="button" class="btn-out" id="btnLogout">退出登录</button>
+  </div>
+  <div class="portal-list" id="portalList"></div>
+
+  <form id="loginForm" autocomplete="on">
+    <label for="inpUser">访问账号</label>
+    <input id="inpUser" name="username" type="text" placeholder="例如：xingmeng" autocomplete="username" required>
+    <label for="inpPass">访问密码 / 授权码 (Code)</label>
+    <input id="inpPass" name="password" type="password" placeholder="请输入管理员提供的密码或访问码" autocomplete="current-password" required>
+    <button id="btnSubmit" class="primary" type="submit">验证并进入周报</button>
+  </form>
+  <div id="statusMsg" class="msg"></div>
+  <div class="foot">
+    <span>AES-256-GCM 端到端加密</span>
+    <span id="verTag">STMC VIP</span>
+  </div>
+</div>
+<script>
+(function(){
+  "use strict";
+  const CFG = {"period": "20261209", "page": "cat_洁面", "vaultPath": "../vault.json", "encPath": "./cat_洁面.enc", "isPortal": false, "hashPrefix": "stmc-vip-v1:", "trackerB64": "CihmdW5jdGlvbigpewogICJ1c2Ugc3RyaWN0IjsKICBjb25zdCBjdHggPSB3aW5kb3cuX19TVE1DX1ZJUF9DVFhfXyB8fCB7fTsKICBjb25zdCBhY2N0ID0gU3RyaW5nKGN0eC5hY2NvdW50IHx8ICJ1bmtub3duIik7CiAgY29uc3QgbGFiZWwgPSBTdHJpbmcoY3R4LmxhYmVsIHx8IGFjY3QpOwogIGNvbnN0IHBlcmlvZCA9IFN0cmluZyhjdHgucGVyaW9kIHx8ICJwb3J0YWwiKTsKICBjb25zdCBwYWdlID0gU3RyaW5nKGN0eC5wYWdlIHx8ICJpbmRleCIpOwogIGNvbnN0IGFuID0gY3R4LmFuYWx5dGljcyB8fCB7fTsKICBjb25zdCB2cGF0aCA9ICIvdmlwLyIgKyBwZXJpb2QgKyAiLyIgKyBwYWdlICsgIj9hY2N0PSIgKyBlbmNvZGVVUklDb21wb25lbnQoYWNjdCk7CgogIC8vIDEpIOeZvuW6pue7n+iuoe+8iOWbveWGhS/lvq7kv6Hnm7Tov57mnIDnqLPvvJrmjInomZrmi5/ot6/lvoTorrDlvZUgUFYvVVYgKyDmjInotKblj7forrDlvZXkuovku7bvvIkKICBpZiAoYW4uYmFpZHVfaG1faWQpIHsKICAgIHdpbmRvdy5faG10ID0gd2luZG93Ll9obXQgfHwgW107CiAgICB3aW5kb3cuX2htdC5wdXNoKFsiX3NldEF1dG9QYWdldmlldyIsIGZhbHNlXSk7CiAgICBjb25zdCBzID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgic2NyaXB0Iik7CiAgICBzLmFzeW5jID0gdHJ1ZTsKICAgIHMuc3JjID0gImh0dHBzOi8vaG0uYmFpZHUuY29tL2htLmpzPyIgKyBlbmNvZGVVUklDb21wb25lbnQoYW4uYmFpZHVfaG1faWQpOwogICAgZG9jdW1lbnQuaGVhZC5hcHBlbmRDaGlsZChzKTsKICAgIHdpbmRvdy5faG10LnB1c2goWyJfdHJhY2tQYWdldmlldyIsIHZwYXRoXSk7CiAgfQoKICAvLyAyKSA1MS5sYSDngbXpm4AgVjbvvIjlm73lhoXnm7Tov57lpIfpgInvvIkKICBpZiAoYW4ubGE1MV9pZCkgewogICAgY29uc3QgcyA9IGRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoInNjcmlwdCIpOwogICAgcy5hc3luYyA9IHRydWU7CiAgICBzLmNoYXJzZXQgPSAiVVRGLTgiOwogICAgcy5zcmMgPSAiaHR0cHM6Ly9zZGsuNTEubGEvanMtc2RrLXByby5taW4uanMiOwogICAgcy5vbmxvYWQgPSBmdW5jdGlvbigpewogICAgICB0cnkgewogICAgICAgIGlmICh3aW5kb3cuTEEgJiYgd2luZG93LkxBLmluaXQpIHsKICAgICAgICAgIHdpbmRvdy5MQS5pbml0KHsgaWQ6IGFuLmxhNTFfaWQsIGNrOiBhbi5sYTUxX2lkLCBhdXRvVHJhY2s6IHRydWUgfSk7CiAgICAgICAgICBpZiAod2luZG93LkxBLnRyYWNrKSB3aW5kb3cuTEEudHJhY2soInZpcF92aWV3IiwgeyBhY2NvdW50OiBhY2N0LCBsYWJlbDogbGFiZWwsIHBlcmlvZDogcGVyaW9kLCBwYWdlOiBwYWdlIH0pOwogICAgICAgIH0KICAgICAgfSBjYXRjaCAoXykge30KICAgIH07CiAgICBkb2N1bWVudC5oZWFkLmFwcGVuZENoaWxkKHMpOwogIH0KCiAgLy8gMykgR0E077yI5rW35aSWL+acieS7o+eQhuWFvOWuue+8iQogIGlmIChhbi5nYTRfaWQpIHsKICAgIHdpbmRvdy5kYXRhTGF5ZXIgPSB3aW5kb3cuZGF0YUxheWVyIHx8IFtdOwogICAgd2luZG93Lmd0YWcgPSB3aW5kb3cuZ3RhZyB8fCBmdW5jdGlvbigpeyB3aW5kb3cuZGF0YUxheWVyLnB1c2goYXJndW1lbnRzKTsgfTsKICAgIGNvbnN0IHMgPSBkb2N1bWVudC5jcmVhdGVFbGVtZW50KCJzY3JpcHQiKTsKICAgIHMuYXN5bmMgPSB0cnVlOwogICAgcy5zcmMgPSAiaHR0cHM6Ly93d3cuZ29vZ2xldGFnbWFuYWdlci5jb20vZ3RhZy9qcz9pZD0iICsgZW5jb2RlVVJJQ29tcG9uZW50KGFuLmdhNF9pZCk7CiAgICBkb2N1bWVudC5oZWFkLmFwcGVuZENoaWxkKHMpOwogICAgd2luZG93Lmd0YWcoImpzIiwgbmV3IERhdGUoKSk7CiAgICB3aW5kb3cuZ3RhZygiY29uZmlnIiwgYW4uZ2E0X2lkLCB7CiAgICAgIHBhZ2VfcGF0aDogdnBhdGgsCiAgICAgIHBhZ2VfdGl0bGU6ICJWSVDlkajmiqUgIiArIHBlcmlvZCArICIgwrcgIiArIHBhZ2UgKyAiIMK3ICIgKyBhY2N0CiAgICB9KTsKICB9CgogIGZ1bmN0aW9uIHNlbmRCZWFjb25FdmVudChldk5hbWUsIGRldGFpbCwgdmFsKSB7CiAgICBpZiAoYW4uYmFpZHVfaG1faWQgJiYgd2luZG93Ll9obXQpIHsKICAgICAgd2luZG93Ll9obXQucHVzaChbIl90cmFja0V2ZW50IiwgZXZOYW1lLCBwZXJpb2QsIGFjY3QgKyAoZGV0YWlsID8gInwiICsgZGV0YWlsIDogIiIpLCBOdW1iZXIodmFsIHx8IDEpXSk7CiAgICB9CiAgICBpZiAoYW4ubGE1MV9pZCAmJiB3aW5kb3cuTEEgJiYgd2luZG93LkxBLnRyYWNrKSB7CiAgICAgIHRyeSB7IHdpbmRvdy5MQS50cmFjayhldk5hbWUsIHsgYWNjb3VudDogYWNjdCwgcGVyaW9kOiBwZXJpb2QsIHBhZ2U6IHBhZ2UsIGRldGFpbDogZGV0YWlsIHx8ICIiLCB2YWw6IE51bWJlcih2YWwgfHwgMSkgfSk7IH0gY2F0Y2ggKF8pIHt9CiAgICB9CiAgICBpZiAoYW4uZ2E0X2lkICYmIHdpbmRvdy5ndGFnKSB7CiAgICAgIHRyeSB7IHdpbmRvdy5ndGFnKCJldmVudCIsIGV2TmFtZSwgeyB2aXBfYWNjb3VudDogYWNjdCwgcmVwb3J0X3BlcmlvZDogcGVyaW9kLCBwYWdlX25hbWU6IHBhZ2UsIGRldGFpbDogZGV0YWlsIHx8ICIiLCB2YWx1ZTogTnVtYmVyKHZhbCB8fCAxKSB9KTsgfSBjYXRjaCAoXykge30KICAgIH0KICAgIGlmIChhbi5iZWFjb25fdXJsKSB7CiAgICAgIHRyeSB7CiAgICAgICAgY29uc3QgYm9keSA9IEpTT04uc3RyaW5naWZ5KHsKICAgICAgICAgIGV2ZW50OiBldk5hbWUsIGFjY291bnQ6IGFjY3QsIGxhYmVsOiBsYWJlbCwgcGVyaW9kOiBwZXJpb2QsIHBhZ2U6IHBhZ2UsCiAgICAgICAgICBkZXRhaWw6IGRldGFpbCB8fCAiIiwgdmFsdWU6IE51bWJlcih2YWwgfHwgMSksIHRzOiBEYXRlLm5vdygpLCBwYXRoOiBsb2NhdGlvbi5wYXRobmFtZQogICAgICAgIH0pOwogICAgICAgIGlmIChuYXZpZ2F0b3Iuc2VuZEJlYWNvbikgewogICAgICAgICAgbmF2aWdhdG9yLnNlbmRCZWFjb24oYW4uYmVhY29uX3VybCwgbmV3IEJsb2IoW2JvZHldLCB7IHR5cGU6ICJ0ZXh0L3BsYWluO2NoYXJzZXQ9VVRGLTgiIH0pKTsKICAgICAgICB9IGVsc2UgewogICAgICAgICAgZmV0Y2goYW4uYmVhY29uX3VybCwgeyBtZXRob2Q6ICJQT1NUIiwgbW9kZTogIm5vLWNvcnMiLCBib2R5OiBib2R5LCBrZWVwYWxpdmU6IHRydWUgfSkuY2F0Y2goZnVuY3Rpb24oKXt9KTsKICAgICAgICB9CiAgICAgIH0gY2F0Y2ggKF8pIHt9CiAgICB9CiAgfQoKICAvLyDkvJror53nuqfjgIzmnInmlYjmiZPlvIDmrKHmlbDjgI3ljrvph43kuIrmiqXvvIjlkIzkuIDlrqLmiLflkIzkuIDmrKHmtY/op4jkvJror53nnIvlkIzkuIDmnJ/lj6rorrAgMSDmrKEgdmlwX29wZW7vvIzkuI7mgLsgUFYg5LqS6KGl77yJCiAgY29uc3Qgb3BlbktleSA9ICJzdG1jX3ZpcF9vcGVuZWQ6IiArIHBlcmlvZCArICI6IiArIGFjY3Q7CiAgdHJ5IHsKICAgIGlmICghc2Vzc2lvblN0b3JhZ2UuZ2V0SXRlbShvcGVuS2V5KSkgewogICAgICBzZXNzaW9uU3RvcmFnZS5zZXRJdGVtKG9wZW5LZXksIFN0cmluZyhEYXRlLm5vdygpKSk7CiAgICAgIHNlbmRCZWFjb25FdmVudCgidmlwX29wZW4iLCBwYWdlLCAxKTsKICAgIH0KICB9IGNhdGNoIChfKSB7CiAgICBzZW5kQmVhY29uRXZlbnQoInZpcF9vcGVuIiwgcGFnZSwgMSk7CiAgfQogIHNlbmRCZWFjb25FdmVudCgidmlwX3B2IiwgcGFnZSwgMSk7CgogIC8vIOWOn+inhumikee0oOadkOmTvuaOpeeCueWHu+Wfi+eCuQogIGRvY3VtZW50LmFkZEV2ZW50TGlzdGVuZXIoImNsaWNrIiwgZnVuY3Rpb24oZSl7CiAgICBjb25zdCBhID0gZS50YXJnZXQgJiYgZS50YXJnZXQuY2xvc2VzdCA/IGUudGFyZ2V0LmNsb3Nlc3QoImEiKSA6IG51bGw7CiAgICBpZiAoIWEpIHJldHVybjsKICAgIGNvbnN0IGhyZWYgPSBhLmdldEF0dHJpYnV0ZSgiaHJlZiIpIHx8ICIiOwogICAgaWYgKGEuY2xhc3NMaXN0LmNvbnRhaW5zKCJ2aWRlby1saW5rIikgfHwgL2dkdGltZ1wuY29tfFwubXA0KD86Wz8jXXwkKS9pLnRlc3QoaHJlZikpIHsKICAgICAgY29uc3QgY2FyZCA9IGEuY2xvc2VzdCgiW2RhdGEtbWQ1XSwgLmNhcmQsIC5rZi1jYXJkIik7CiAgICAgIGNvbnN0IG1kNVRhZyA9IGNhcmQgPyBjYXJkLnF1ZXJ5U2VsZWN0b3IoIltkYXRhLW1kNV0iKSA6IG51bGw7CiAgICAgIGNvbnN0IG1kNSA9IChtZDVUYWcgJiYgbWQ1VGFnLmdldEF0dHJpYnV0ZSgiZGF0YS1tZDUiKSkgPyBtZDVUYWcuZ2V0QXR0cmlidXRlKCJkYXRhLW1kNSIpLnNsaWNlKDAsIDgpIDogInZpZGVvIjsKICAgICAgc2VuZEJlYWNvbkV2ZW50KCJ2aXBfdmlkZW9fY2xpY2siLCBtZDUsIDEpOwogICAgfQogIH0sIHRydWUpOwoKICAvLyDliIfniYfmkq3mlL7ln4vngrkKICBsZXQgY2xpcFRyYWNrZWQgPSBmYWxzZTsKICBkb2N1bWVudC5hZGRFdmVudExpc3RlbmVyKCJwbGF5IiwgZnVuY3Rpb24oZSl7CiAgICBpZiAoIWNsaXBUcmFja2VkICYmIGUudGFyZ2V0ICYmIGUudGFyZ2V0LnRhZ05hbWUgPT09ICJWSURFTyIpIHsKICAgICAgY2xpcFRyYWNrZWQgPSB0cnVlOwogICAgICBzZW5kQmVhY29uRXZlbnQoInZpcF9jbGlwX3BsYXkiLCBwYWdlLCAxKTsKICAgIH0KICB9LCB0cnVlKTsKCiAgLy8g5YGc55WZ5pe26ZW/5Z+L54K5CiAgY29uc3Qgc3RhcnRBdCA9IERhdGUubm93KCk7CiAgbGV0IGxlZnRTZW50ID0gZmFsc2U7CiAgZnVuY3Rpb24gcmVwb3J0U3RheSgpIHsKICAgIGlmIChsZWZ0U2VudCkgcmV0dXJuOwogICAgY29uc3Qgc2VjID0gTWF0aC5tYXgoMSwgTWF0aC5taW4oNzIwMCwgTWF0aC5yb3VuZCgoRGF0ZS5ub3coKSAtIHN0YXJ0QXQpIC8gMTAwMCkpKTsKICAgIGlmIChzZWMgPj0gMykgewogICAgICBsZWZ0U2VudCA9IHRydWU7CiAgICAgIHNlbmRCZWFjb25FdmVudCgidmlwX3N0YXlfc2VjIiwgcGFnZSwgc2VjKTsKICAgIH0KICB9CiAgd2luZG93LmFkZEV2ZW50TGlzdGVuZXIoInBhZ2VoaWRlIiwgcmVwb3J0U3RheSk7CiAgZG9jdW1lbnQuYWRkRXZlbnRMaXN0ZW5lcigidmlzaWJpbGl0eWNoYW5nZSIsIGZ1bmN0aW9uKCl7CiAgICBpZiAoZG9jdW1lbnQudmlzaWJpbGl0eVN0YXRlID09PSAiaGlkZGVuIikgcmVwb3J0U3RheSgpOwogIH0pOwoKICAvLyDlj7PkuIsv5bem5LiL6L275o+Q56S66Lqr5Lu96IO25ZuKICsg6YCA5Ye65oyJ6ZKuCiAgZnVuY3Rpb24gbW91bnRCYWRnZSgpIHsKICAgIGlmICghZG9jdW1lbnQuYm9keSB8fCBkb2N1bWVudC5nZXRFbGVtZW50QnlJZCgic3RtYy12aXAtcGlsbCIpKSByZXR1cm47CiAgICBjb25zdCBwaWxsID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgiZGl2Iik7CiAgICBwaWxsLmlkID0gInN0bWMtdmlwLXBpbGwiOwogICAgcGlsbC5zdHlsZS5jc3NUZXh0ID0gInBvc2l0aW9uOmZpeGVkO2JvdHRvbToxMHB4O2xlZnQ6MTJweDt6LWluZGV4Ojk5OTk7ZGlzcGxheTpmbGV4O2FsaWduLWl0ZW1zOmNlbnRlcjtnYXA6OHB4O3BhZGRpbmc6NXB4IDExcHg7Ym9yZGVyLXJhZGl1czo5OTlweDtiYWNrZ3JvdW5kOnJnYmEoMjgsMjYsMjMsLjg2KTtjb2xvcjojZjVmMGU4O2ZvbnQ6MTJweC8xLjQgLWFwcGxlLXN5c3RlbSxCbGlua01hY1N5c3RlbUZvbnQsJ1BpbmdGYW5nIFNDJyxzYW5zLXNlcmlmO2JveC1zaGFkb3c6MCA0cHggMTZweCByZ2JhKDAsMCwwLC4xOCk7YmFja2Ryb3AtZmlsdGVyOmJsdXIoNnB4KSI7CiAgICBjb25zdCB0ZXh0ID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgic3BhbiIpOwogICAgdGV4dC50ZXh0Q29udGVudCA9ICLwn5SQICIgKyBsYWJlbCArIChsYWJlbCAhPT0gYWNjdCA/ICIgKCIgKyBhY2N0ICsgIikiIDogIiIpOwogICAgY29uc3QgcG9ydGFsQnRuID0gZG9jdW1lbnQuY3JlYXRlRWxlbWVudCgiYSIpOwogICAgcG9ydGFsQnRuLmhyZWYgPSAiLi4vaW5kZXguaHRtbCI7CiAgICBwb3J0YWxCdG4udGV4dENvbnRlbnQgPSAi5YWo6YOo5pyf5pWwIjsKICAgIHBvcnRhbEJ0bi5zdHlsZS5jc3NUZXh0ID0gImNvbG9yOiNmYmJmMjQ7dGV4dC1kZWNvcmF0aW9uOm5vbmU7Ym9yZGVyLWxlZnQ6MXB4IHNvbGlkIHJnYmEoMjU1LDI1NSwyNTUsLjIyKTtwYWRkaW5nLWxlZnQ6OHB4IjsKICAgIGNvbnN0IG91dEJ0biA9IGRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoImJ1dHRvbiIpOwogICAgb3V0QnRuLnR5cGUgPSAiYnV0dG9uIjsKICAgIG91dEJ0bi50ZXh0Q29udGVudCA9ICLpgIDlh7oiOwogICAgb3V0QnRuLnN0eWxlLmNzc1RleHQgPSAiYmFja2dyb3VuZDpub25lO2JvcmRlcjowO2JvcmRlci1sZWZ0OjFweCBzb2xpZCByZ2JhKDI1NSwyNTUsMjU1LC4yMik7cGFkZGluZzowIDAgMCA4cHg7Y29sb3I6I2Q2ZDBjNDtjdXJzb3I6cG9pbnRlcjtmb250OmluaGVyaXQiOwogICAgb3V0QnRuLm9uY2xpY2sgPSBmdW5jdGlvbigpewogICAgICB0cnkgeyBzZXNzaW9uU3RvcmFnZS5yZW1vdmVJdGVtKCJzdG1jX3ZpcF9zZXNzaW9uX3YxIik7IGxvY2FsU3RvcmFnZS5yZW1vdmVJdGVtKCJzdG1jX3ZpcF9zZXNzaW9uX3YxIik7IH0gY2F0Y2ggKF8pIHt9CiAgICAgIGxvY2F0aW9uLnJlbG9hZCgpOwogICAgfTsKICAgIHBpbGwuYXBwZW5kQ2hpbGQodGV4dCk7CiAgICBpZiAocGVyaW9kICE9PSAicG9ydGFsIikgcGlsbC5hcHBlbmRDaGlsZChwb3J0YWxCdG4pOwogICAgcGlsbC5hcHBlbmRDaGlsZChvdXRCdG4pOwogICAgZG9jdW1lbnQuYm9keS5hcHBlbmRDaGlsZChwaWxsKTsKICB9CiAgaWYgKGRvY3VtZW50LnJlYWR5U3RhdGUgPT09ICJsb2FkaW5nIikgewogICAgZG9jdW1lbnQuYWRkRXZlbnRMaXN0ZW5lcigiRE9NQ29udGVudExvYWRlZCIsIG1vdW50QmFkZ2UpOwogIH0gZWxzZSB7CiAgICBtb3VudEJhZGdlKCk7CiAgfQp9KSgpOwo="};
+  const SESS_KEY = "stmc_vip_session_v1";
+  const TTL_MS = 24 * 3600 * 1000;
+  const $ = (id) => document.getElementById(id);
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  function setMsg(txt, isErr){
+    const el = $("statusMsg");
+    el.textContent = txt || "";
+    el.className = isErr ? "msg err" : "msg";
+  }
+  function b64ToBytes(b64){
+    const bin = atob(b64);
+    const arr = new Uint8Array(bin.length);
+    for(let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  }
+  async function sha256Hex(str){
+    const buf = await crypto.subtle.digest("SHA-256", enc.encode(str));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function unwrapBundle(password, entry){
+    const keyMat = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+    const kek = await crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: b64ToBytes(entry.salt), iterations: entry.iter || 200000, hash: "SHA-256" },
+      keyMat, { name: "AES-GCM", length: 256 }, false, ["decrypt"]
+    );
+    const pt = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: b64ToBytes(entry.iv) }, kek, b64ToBytes(entry.ct)
+    );
+    return JSON.parse(dec.decode(pt));
+  }
+  async function decryptEncBytes(encBuf, dekB64){
+    const raw = new Uint8Array(encBuf);
+    const iv = raw.slice(0, 12);
+    const ct = raw.slice(12);
+    const key = await crypto.subtle.importKey("raw", b64ToBytes(dekB64), { name: "AES-GCM" }, false, ["decrypt"]);
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: iv }, key, ct);
+    return dec.decode(pt);
+  }
+  function isExpired(expiresAt){
+    if(!expiresAt) return false;
+    const today = new Date().toISOString().slice(0, 10);
+    return today > String(expiresAt);
+  }
+  function readSession(){
+    for(const store of [sessionStorage, localStorage]){
+      try {
+        const raw = store.getItem(SESS_KEY);
+        if(!raw) continue;
+        const s = JSON.parse(raw);
+        if(s && s.exp && Date.now() < s.exp && s.acctHash && s.bundle) return s;
+      } catch(_) {}
+    }
+    return null;
+  }
+  function saveSession(acctHash, bundle){
+    const payload = JSON.stringify({ acctHash: acctHash, bundle: bundle, exp: Date.now() + TTL_MS });
+    try { sessionStorage.setItem(SESS_KEY, payload); } catch(_) {}
+    try { localStorage.setItem(SESS_KEY, payload); } catch(_) {}
+  }
+  function clearSession(){
+    try { sessionStorage.removeItem(SESS_KEY); } catch(_) {}
+    try { localStorage.removeItem(SESS_KEY); } catch(_) {}
+  }
+
+  let _vaultPromise = null;
+  function loadVault(){
+    if(!_vaultPromise){
+      const sep = CFG.vaultPath.indexOf("?") >= 0 ? "&" : "?";
+      _vaultPromise = fetch(CFG.vaultPath + sep + "t=" + Math.floor(Date.now() / 30000), { cache: "no-store" })
+        .then(r => { if(!r.ok) throw new Error("权限配置加载失败 (HTTP " + r.status + ")"); return r.json(); });
+    }
+    return _vaultPromise;
+  }
+
+  function fireAuthEvent(an, ok, acct){
+    if(!an) return;
+    try {
+      if(an.baidu_hm_id){
+        window._hmt = window._hmt || [];
+        const s = document.createElement("script");
+        s.async = true;
+        s.src = "https://hm.baidu.com/hm.js?" + encodeURIComponent(an.baidu_hm_id);
+        document.head.appendChild(s);
+        window._hmt.push(["_trackEvent", "vip_auth", ok ? "login_ok" : "login_fail", (acct || "anon") + "|" + CFG.period, 1]);
+      }
+      if(an.beacon_url){
+        const body = JSON.stringify({ event: ok ? "vip_login_ok" : "vip_login_fail", account: acct || "anon", period: CFG.period, page: CFG.page, ts: Date.now() });
+        if(navigator.sendBeacon) navigator.sendBeacon(an.beacon_url, new Blob([body], { type: "text/plain;charset=UTF-8" }));
+      }
+    } catch(_) {}
+  }
+
+  function decodeB64Utf8(b64){
+    return dec.decode(b64ToBytes(b64));
+  }
+
+  async function renderDecryptedPage(bundle, analytics){
+    if(CFG.isPortal){
+      $("loginForm").style.display = "none";
+      $("pageSub").textContent = "已验证通过，点击任意期数即可免密进入完整版素材周报（含原视频链接）：";
+      $("portalHead").style.display = "flex";
+      $("portalUser").textContent = "当前账号：" + (bundle.label || bundle.account) + " (" + bundle.account + ")";
+      $("btnLogout").onclick = () => { clearSession(); location.reload(); };
+      const list = $("portalList");
+      list.innerHTML = "";
+      list.style.display = "flex";
+      const weeks = bundle.weeks || Object.keys(bundle.week_keys || {}).sort().reverse();
+      if(!weeks.length){
+        setMsg("当前账号暂无已授权的周报期数，请联系管理员开通。", true);
+      } else {
+        setMsg("共授权 " + weeks.length + " 期周报", false);
+        weeks.forEach(w => {
+          const a = document.createElement("a");
+          a.className = "wk-card";
+          a.href = "./" + encodeURIComponent(w) + "/index.html";
+          a.innerHTML = '<div><div class="wk-title">' + w + ' 素材周报（完整版）</div><div class="wk-sub">含原视频素材链接 · 剧情标 v4.0 · 月度方法论</div></div><span class="wk-go">进入 →</span>';
+          list.appendChild(a);
+        });
+      }
+      window.__STMC_VIP_CTX__ = { account: bundle.account, label: bundle.label, period: "portal", page: "index", analytics: analytics || {} };
+      const sc = document.createElement("script");
+      sc.textContent = decodeB64Utf8(CFG.trackerB64);
+      document.body.appendChild(sc);
+      return;
+    }
+
+    const dek = (bundle.week_keys || {})[CFG.period];
+    if(!dek){
+      clearSession();
+      throw new Error("当前账号未被授权查看 " + CFG.period + " 期周报，请联系管理员。");
+    }
+    setMsg("校验通过，正在解密加载周报内容…", false);
+    const resp = await fetch(CFG.encPath + "?v=" + encodeURIComponent(CFG.period), { cache: "no-store" });
+    if(!resp.ok) throw new Error("加密周报数据加载失败 (HTTP " + resp.status + ")");
+    const encBuf = await resp.arrayBuffer();
+    let html = await decryptEncBytes(encBuf, dek);
+    const ctxTag = "<" + "script>window.__STMC_VIP_CTX__=" + JSON.stringify({
+      account: bundle.account,
+      label: bundle.label || bundle.account,
+      period: CFG.period,
+      page: CFG.page,
+      analytics: analytics || {}
+    }).replace(/</g, "\\u003c") + ";<\/script>"
+      + "<" + "script>" + decodeB64Utf8(CFG.trackerB64).replace(/<\//g, "<\\/") + "<\/script>";
+    if(/<\/body\s*>/i.test(html)){
+      html = html.replace(/<\/body\s*>/i, ctxTag + "</body>");
+    } else {
+      html += ctxTag;
+    }
+    document.open();
+    document.write(html);
+    document.close();
+  }
+
+  // 预填 URL ?u=xxx 账号
+  try {
+    const qs = new URLSearchParams(location.search);
+    const preUser = (qs.get("u") || qs.get("user") || "").trim();
+    if(preUser) $("inpUser").value = preUser;
+  } catch(_) {}
+
+  // 启动自动续登校验（实时比对最新 vault.json，停用账号立刻踢出）
+  (async function boot(){
+    if(!window.crypto || !window.crypto.subtle){
+      setMsg("当前浏览器不支持安全加密接口（需通过 HTTPS 访问），请使用现代浏览器打开。", true);
+      return;
+    }
+    const sess = readSession();
+    if(!sess) return;
+    setMsg("正在恢复登录状态…", false);
+    try {
+      const vault = await loadVault();
+      const entry = (vault.entries || {})[sess.acctHash];
+      if(!entry || isExpired(sess.bundle.expires_at)){
+        clearSession();
+        setMsg("登录状态已过期或账号已停用，请重新输入账号密码。", true);
+        return;
+      }
+      await renderDecryptedPage(sess.bundle, vault.analytics || {});
+    } catch(err) {
+      clearSession();
+      setMsg(err && err.message ? err.message : "自动登录失效，请重新验证。", true);
+    }
+  })();
+
+  $("loginForm").addEventListener("submit", async function(e){
+    e.preventDefault();
+    const uname = ($("inpUser").value || "").trim().toLowerCase();
+    const pwd = ($("inpPass").value || "").trim();
+    if(!uname || !pwd){
+      setMsg("请输入账号和密码 / 访问码", true);
+      return;
+    }
+    $("btnSubmit").disabled = true;
+    setMsg("正在验证账号与密钥…", false);
+    let vault = null;
+    try {
+      vault = await loadVault();
+      const h = await sha256Hex(CFG.hashPrefix + uname);
+      const entry = (vault.entries || {})[h];
+      if(!entry){
+        fireAuthEvent(vault.analytics, false, uname);
+        throw new Error("账号不存在、已停用，或密码错误");
+      }
+      let bundle;
+      try {
+        bundle = await unwrapBundle(pwd, entry);
+      } catch(_) {
+        fireAuthEvent(vault.analytics, false, uname);
+        throw new Error("账号或密码 / 访问码错误");
+      }
+      if(isExpired(bundle.expires_at)){
+        fireAuthEvent(vault.analytics, false, uname);
+        throw new Error("该账号已于 " + bundle.expires_at + " 到期，请联系管理员续期");
+      }
+      saveSession(h, bundle);
+      fireAuthEvent(vault.analytics, true, bundle.account);
+      await renderDecryptedPage(bundle, vault.analytics || {});
+    } catch(err) {
+      setMsg(err && err.message ? err.message : String(err), true);
+      $("btnSubmit").disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
