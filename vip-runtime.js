@@ -1,4 +1,4 @@
-/* STMC VIP Shared Runtime (Tracker + Lightweight Weekly QA Drawer) */
+/* STMC VIP Shared Runtime (Tracker + Client Floating QA Drawer) */
 (function(){
   "use strict";
   const ctx = window.__STMC_VIP_CTX__ || {};
@@ -200,11 +200,10 @@
 })();
 ;
 /**
- * STMC VIP Weekly Report Lightweight Floating AI Q&A Drawer
- * - Clean single-pane Q&A experience for weekly report pages (no clutter).
- * - Sleek minimal 4-point AI spark icon (replaces boxy robot SVG).
- * - CSS-isolated from host pages so input box & send button never collide.
- * - Live-syncs enabled plugins & search engine from Supabase `client_config`.
+ * STMC VIP Client Floating AI Assistant Drawer
+ * - Weekly report pages (period !== "portal"): clean single-pane Q&A drawer (no clutter) + sleek spark icon.
+ * - VIP Portal page (period === "portal"): clean light 3-tab drawer (Q&A / Batch Video Compare with period selector buttons / My Report Vault).
+ * - Fully CSS-isolated from host pages (fixes button.primary / input width collisions).
  */
 (function () {
   "use strict";
@@ -217,8 +216,9 @@
   const label = String(ctx.label || account);
   const period = String(ctx.period || "");
   const page = String(ctx.page || "index");
-  // Portal renders the full-screen Cyberpunk DeepSeek Harness console instead of a floating drawer
-  if (period === "portal" || !endpoint || !agentToken) return;
+  const isPortal = period === "portal";
+  const portalWeeks = Array.isArray(ctx.weeks) ? ctx.weeks : [];
+  if (!endpoint || !agentToken) return;
   window.__STMC_VIP_QA_MOUNTED__ = true;
 
   const esc = (s) => String(s ?? "")
@@ -235,6 +235,15 @@
     const n = Number(v);
     return Number.isFinite(n) ? n.toFixed(d) : String(v);
   };
+  const fmtTs = (iso) => {
+    if (!iso) return "";
+    try {
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return String(iso);
+      const p = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+    } catch { return String(iso); }
+  };
 
   let sessionId = "";
   try {
@@ -244,6 +253,13 @@
       sessionStorage.setItem("stmc_vip_qa_sid", sessionId);
     }
   } catch { sessionId = "qa_" + Date.now().toString(36); }
+
+  const DEFAULT_DIMENSIONS =
+`1. 前3秒视觉钩子与吸睛力度（开篇情绪 / 冲突 / 痛点抓手）
+2. 剧情结构、卖点铺排与中段留存节奏
+3. 核心卖点表达、产品露出与信任背书
+4. 画面质感、人物表现力与花字字幕排版
+5. 转化路径、行动号召与可复刻优化建议`;
 
   const CSS = `
   .cqa-fab{position:fixed;right:24px;bottom:24px;z-index:10010;width:54px!important;height:54px!important;padding:0!important;margin:0!important;border-radius:50%!important;
@@ -266,14 +282,14 @@
 
   .cqa-mask{position:fixed;inset:0;background:rgba(15,23,42,.38);backdrop-filter:blur(2px);z-index:10020;display:none}
   .cqa-mask.open{display:block}
-  .cqa-drawer{position:fixed;top:0;right:0;bottom:0;width:min(660px,95vw);background:#FFFFFF;z-index:10021;
+  .cqa-drawer{position:fixed;top:0;right:0;bottom:0;width:min(680px,95vw);background:#FFFFFF;z-index:10021;
     box-shadow:0 18px 50px rgba(15,23,42,.22);transform:translateX(100%);transition:transform .24s cubic-bezier(.4,0,.2,1),width .2s;
     display:flex;flex-direction:column;color:#0F172A;font:13.5px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;text-align:left}
   .cqa-drawer,.cqa-drawer *{box-sizing:border-box}
   .cqa-drawer.open{transform:translateX(0)}
-  .cqa-drawer.wide{width:min(940px,96vw)}
+  .cqa-drawer.wide{width:min(960px,96vw)}
 
-  .cqa-head{padding:13px 16px;border-bottom:1px solid #E2E8F0;display:flex;align-items:center;gap:7px;background:#FFFFFF;flex-shrink:0}
+  .cqa-head{padding:12px 16px;border-bottom:1px solid #E2E8F0;display:flex;align-items:center;gap:7px;background:#FFFFFF;flex-shrink:0}
   .cqa-head-title{font-size:15px;font-weight:800;display:flex;align-items:center;gap:7px;margin-right:auto;min-width:0}
   .cqa-badge{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#EFF6FF;color:#2563EB;border:1px solid #BFDBFE;white-space:nowrap}
   .cqa-btn{width:auto!important;flex:0 0 auto!important;margin:0!important;cursor:pointer;border:1px solid #CBD5E1;background:#FFFFFF;color:#334155;
@@ -283,8 +299,22 @@
   .cqa-btn:disabled{opacity:.48;cursor:not-allowed}
   .cqa-btn.cqa-primary{background:#2563EB!important;border-color:#2563EB!important;color:#fff!important}
   .cqa-btn.cqa-primary:hover:not(:disabled){background:#1D4ED8!important;border-color:#1D4ED8!important;color:#fff!important}
+  .cqa-btn.cqa-danger{color:#B91C1C;border-color:#FECACA;background:#FEF2F2}
+  .cqa-btn.cqa-danger:hover:not(:disabled){background:#FEE2E2;border-color:#EF4444;color:#991B1B}
+  .cqa-btn.cqa-sm{padding:3px 8px;font-size:11.5px}
 
-  .cqa-body{flex:1;overflow-y:auto;padding:16px 18px;display:flex;flex-direction:column;gap:14px;background:#F8FAFC}
+  .cqa-tabs{display:flex;gap:4px;padding:8px 16px 0;background:#F8FAFC;border-bottom:1px solid #E2E8F0;flex-shrink:0}
+  .cqa-tab{width:auto!important;margin:0!important;flex:0 0 auto!important;cursor:pointer;border:1px solid transparent;border-bottom:0;
+    background:transparent;color:#475569;padding:7px 13px;border-radius:9px 9px 0 0;font-size:12.5px;font-weight:700;
+    display:inline-flex;align-items:center;gap:6px;font-family:inherit;position:relative;top:1px;transition:.14s}
+  .cqa-tab:hover{color:#1D4ED8;background:rgba(37,99,235,.06)}
+  .cqa-tab.active{background:#FFFFFF;color:#1D4ED8;border-color:#E2E8F0}
+  .cqa-tab-cnt{font-size:10.5px;padding:0 6px;border-radius:999px;background:#EFF6FF;color:#2563EB;border:1px solid #BFDBFE}
+
+  .cqa-pane{flex:1;min-height:0;display:none;flex-direction:column}
+  .cqa-pane.active{display:flex}
+
+  .cqa-body{flex:1;overflow-y:auto;padding:15px 17px;display:flex;flex-direction:column;gap:13px;background:#F8FAFC}
   .cqa-welcome{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:14px 16px}
   .cqa-welcome h4{margin:0 0 6px;font-size:14px;color:#0F172A}
   .cqa-welcome p{margin:0 0 10px;font-size:12.5px;color:#475569}
@@ -354,6 +384,37 @@
   .cqa-input:focus{border-color:#2563EB;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
   .cqa-foot-hint{font-size:11px;color:#64748B;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
 
+  /* Portal Compare & Reports (Clean Light Theme) */
+  .cqa-card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:13px 15px;display:flex;flex-direction:column;gap:10px}
+  .cqa-drop{border:2px dashed #93C5FD;border-radius:11px;padding:18px 14px;text-align:center;background:#F8FAFF;cursor:pointer;transition:.15s}
+  .cqa-drop:hover,.cqa-drop.dragover{border-color:#2563EB;background:#EFF6FF}
+  .cqa-drop b{display:block;font-size:13.5px;color:#1D4ED8;margin-bottom:3px}
+  .cqa-drop span{font-size:11.8px;color:#64748B}
+  .cqa-vlist{display:flex;flex-direction:column;gap:8px}
+  .cqa-vitem{border:1px solid #E2E8F0;border-radius:10px;padding:9px 11px;background:#F8FAFC;display:flex;flex-direction:column;gap:7px}
+  .cqa-vitem-top{display:flex;align-items:center;gap:8px}
+  .cqa-vnum{width:22px;height:22px;border-radius:6px;background:#2563EB;color:#fff;font-size:11.5px;font-weight:800;display:grid;place-items:center;flex-shrink:0}
+  .cqa-vname{font-size:12.5px;font-weight:700;color:#0F172A;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cqa-vframes{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .cqa-vframes img{width:100%;height:68px;object-fit:cover;border-radius:6px;border:1px solid #CBD5E1;background:#0F172A}
+  .cqa-vinputs{display:grid;grid-template-columns:1fr 1.6fr;gap:7px}
+  .cqa-field-in{width:100%!important;margin:0!important;padding:6px 9px!important;font-size:12px!important;border:1px solid #CBD5E1!important;border-radius:7px!important;background:#fff!important;color:#0F172A!important;outline:none}
+  .cqa-field-in:focus{border-color:#2563EB!important;box-shadow:0 0 0 2px rgba(37,99,235,.12)!important}
+  .cqa-field-ta{width:100%!important;margin:0!important;padding:8px 10px!important;font-size:12.3px!important;line-height:1.55!important;border:1px solid #CBD5E1!important;border-radius:8px!important;background:#fff!important;color:#0F172A!important;outline:none;resize:vertical;font-family:inherit}
+  .cqa-field-ta:focus{border-color:#2563EB!important;box-shadow:0 0 0 2px rgba(37,99,235,.12)!important}
+  .cqa-lbl{display:block;font-size:11.8px;font-weight:700;color:#334155;margin:0 0 5px!important}
+  .cqa-wk-picker{display:flex;flex-wrap:wrap;gap:6px}
+  .cqa-wk-btn{width:auto!important;margin:0!important;cursor:pointer;padding:5px 10px;border-radius:8px;border:1px solid #CBD5E1;background:#F8FAFC;color:#334155;
+    font-family:ui-monospace,Menlo,monospace;font-size:11.8px;font-weight:700;transition:.14s}
+  .cqa-wk-btn:hover{border-color:#2563EB;color:#1D4ED8;background:#EFF6FF}
+  .cqa-wk-btn.active{background:#2563EB!important;border-color:#2563EB!important;color:#FFFFFF!important}
+  .cqa-wk-btn.none-opt.active{background:#475569!important;border-color:#475569!important;color:#FFFFFF!important}
+  .cqa-rep-card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:11px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .cqa-rep-thumbs{display:flex;gap:6px;overflow-x:auto}
+  .cqa-rep-thumbs img{width:46px;height:66px;object-fit:cover;border-radius:6px;border:1px solid #CBD5E1;flex-shrink:0}
+  .cqa-rep-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11.5px;color:#64748B}
+  .cqa-rep-actions{display:flex;flex-wrap:wrap;gap:6px}
+
   .cqa-card-ask{width:auto!important;margin:0 0 0 6px!important;display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:6px;
     border:1px solid #93C5FD;background:#EFF6FF;color:#1D4ED8;font-size:11px;font-weight:700;cursor:pointer;vertical-align:middle}
   .cqa-card-ask:hover{background:#2563EB;color:#fff;border-color:#2563EB}
@@ -369,13 +430,34 @@
   const state = {
     open: false,
     wide: false,
+    tab: "chat",
     busy: false,
     history: [],
     refMap: {},
     pendingImage: "",
     focusMd5: "",
+    focusReportId: 0,
+    focusReportTitle: "",
     plugins: [],
+    comparePeriod: portalWeeks[0] || (/^\d{8}$/.test(period) ? period : ""),
+    compareIncludeBench: portalWeeks.length > 0 || /^\d{8}$/.test(period),
+    compareItems: [],
+    compareBusy: false,
+    reportsList: [],
+    reportsLoaded: false,
+    activeReport: null,
   };
+
+  async function postAgent(payload) {
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Agent-Token": agentToken },
+      body: JSON.stringify(Object.assign({ account, label, agent_token: agentToken }, payload)),
+    });
+    const data = await resp.json().catch(() => ({ ok: false, error: "HTTP " + resp.status }));
+    if (!resp.ok || !data.ok) throw new Error(data.error || ("请求失败 (" + resp.status + ")"));
+    return data;
+  }
 
   function renderMd(md, refMap) {
     const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
@@ -435,7 +517,7 @@
     return html;
   }
 
-  function compressImageFile(file) {
+  function compressImageFile(file, maxDim = 1024, quality = 0.82) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onerror = () => reject(new Error("图片读取失败"));
@@ -443,7 +525,6 @@
         const img = new Image();
         img.onerror = () => reject(new Error("图片解析失败"));
         img.onload = () => {
-          const maxDim = 1024;
           let w = img.width, h = img.height;
           if (Math.max(w, h) > maxDim) {
             const r = maxDim / Math.max(w, h);
@@ -453,12 +534,86 @@
           const cv = document.createElement("canvas");
           cv.width = w; cv.height = h;
           cv.getContext("2d").drawImage(img, 0, 0, w, h);
-          resolve(cv.toDataURL("image/jpeg", 0.82));
+          resolve(cv.toDataURL("image/jpeg", quality));
         };
         img.src = reader.result;
       };
       reader.readAsDataURL(file);
     });
+  }
+
+  function extractVideoKeyframes(file) {
+    if (file.type && file.type.startsWith("image/")) {
+      return compressImageFile(file, 460, 0.76).then((u) => ({ duration_sec: 0, frames: [u] }));
+    }
+    return new Promise((resolve, reject) => {
+      const objUrl = URL.createObjectURL(file);
+      const vid = document.createElement("video");
+      vid.muted = true; vid.playsInline = true; vid.preload = "auto"; vid.crossOrigin = "anonymous";
+      let done = false;
+      const cleanup = () => {
+        try { vid.pause(); vid.removeAttribute("src"); vid.load(); } catch (_) {}
+        URL.revokeObjectURL(objUrl);
+      };
+      const fail = (msg) => { if (done) return; done = true; cleanup(); reject(new Error(msg)); };
+      const timer = setTimeout(() => fail("视频解码超时（建议 MP4 H.264）"), 20000);
+      vid.onerror = () => { clearTimeout(timer); fail("浏览器无法解码该视频格式（建议 MP4/MOV/WebM）"); };
+      vid.onloadedmetadata = async () => {
+        try {
+          const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 5;
+          const times = dur <= 1.6
+            ? [0.05, dur * 0.5, Math.max(0.05, dur - 0.1)]
+            : [Math.min(0.4, dur * 0.06), Math.min(2.5, dur * 0.24), dur * 0.52, Math.max(dur * 0.78, dur - 0.4)];
+          const uniq = [];
+          for (const t of times) {
+            const ct = Math.max(0, Math.min(dur - 0.05, t));
+            if (!uniq.length || Math.abs(ct - uniq[uniq.length - 1]) >= 0.2) uniq.push(ct);
+          }
+          const vw = vid.videoWidth || 480, vh = vid.videoHeight || 854, maxDim = 440;
+          let cw = vw, ch = vh;
+          if (Math.max(cw, ch) > maxDim) {
+            const r = maxDim / Math.max(cw, ch);
+            cw = Math.max(120, Math.round(cw * r));
+            ch = Math.max(120, Math.round(ch * r));
+          }
+          const cv = document.createElement("canvas");
+          cv.width = cw; cv.height = ch;
+          const ctx2d = cv.getContext("2d");
+          const frames = [];
+          for (const t of uniq) {
+            await new Promise((resSeek) => {
+              let settled = false;
+              const finish = () => { if (!settled) { settled = true; resSeek(); } };
+              const st = setTimeout(finish, 3500);
+              vid.onseeked = () => { clearTimeout(st); finish(); };
+              try { vid.currentTime = t; } catch (_) { clearTimeout(st); finish(); }
+            });
+            ctx2d.drawImage(vid, 0, 0, cw, ch);
+            frames.push(cv.toDataURL("image/jpeg", 0.74));
+          }
+          clearTimeout(timer); done = true; cleanup();
+          resolve({ duration_sec: dur, frames });
+        } catch (err) { clearTimeout(timer); fail(err && err.message ? err.message : "抽帧失败"); }
+      };
+      vid.src = objUrl;
+    });
+  }
+
+  function downloadMd(filename, content) {
+    const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  function copyText(txt, btn) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => {
+        if (!btn) return;
+        const old = btn.textContent;
+        btn.textContent = "✅ 已复制";
+        setTimeout(() => { btn.textContent = old; }, 1600);
+      }, () => {});
+    }
   }
 
   function mount() {
@@ -475,14 +630,83 @@
     fab.id = "cqaFab";
     fab.className = "cqa-fab";
     fab.setAttribute("aria-label", "打开 AI 素材问答助手");
-    fab.innerHTML = `${sparkSvg}<span class="cqa-fab-dot"></span><span class="cqa-fab-tip">AI 素材问答助手 · DeepSeek</span>`;
+    fab.innerHTML = `${sparkSvg}<span class="cqa-fab-dot"></span><span class="cqa-fab-tip">${isPortal ? "AI 素材助手 · 问答 & 视频对比" : "AI 素材问答助手 · DeepSeek"}</span>`;
 
     const mask = document.createElement("div");
     mask.className = "cqa-mask";
 
     const drawer = document.createElement("aside");
     drawer.className = "cqa-drawer";
-    const weekLabel = /^\d{8}$/.test(period) ? period + " 期" : "全期";
+    const weekLabel = /^\d{8}$/.test(period) ? period + " 期" : "全期总览";
+
+    const tabsHtml = isPortal ? `
+      <div class="cqa-tabs" id="cqaTabs">
+        <button type="button" class="cqa-tab active" data-tab="chat">💬 问答助手</button>
+        <button type="button" class="cqa-tab" data-tab="compare">⚖️ 批量视频对比</button>
+        <button type="button" class="cqa-tab" data-tab="reports">📚 我的报告库 <span class="cqa-tab-cnt" id="cqaRepCnt">0</span></button>
+      </div>
+    ` : "";
+
+    const compareAndReportsHtml = isPortal ? `
+      <div class="cqa-pane" id="cqaPaneCompare">
+        <div class="cqa-body">
+          <div class="cqa-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+              <strong style="font-size:14px">⚖️ 批量上传自有视频做横向对比分析</strong>
+              <span class="cqa-badge">内置内部同款对比 Skill · 自动存库</span>
+            </div>
+            <div style="font-size:12px;color:#475569">
+              一次选择 <b>2~10 条</b> 自有视频（MP4 / MOV / WebM）或分镜图，浏览器本地自动抽帧（每条 4 帧），由 DeepSeek 多模态引擎生成规范对比报告并自动存入你的专属数据库。
+            </div>
+            <input type="file" id="cqaVidInput" accept="video/*,image/*" multiple style="display:none">
+            <div class="cqa-drop" id="cqaVidDrop">
+              <b>📁 点击选择或拖拽 2~10 条自有视频 / 图片到这里</b>
+              <span>支持多选批量上传 · 浏览器本地秒级抽帧</span>
+            </div>
+            <div class="cqa-vlist" id="cqaVidList"></div>
+          </div>
+
+          <div class="cqa-card">
+            <div>
+              <label class="cqa-lbl" for="cqaCmpTitle">报告标题</label>
+              <input type="text" id="cqaCmpTitle" class="cqa-field-in" placeholder="例如：12月面霜3条测试素材横向对比">
+            </div>
+            <div>
+              <label class="cqa-lbl" for="cqaCmpDims">对比分析维度（可自由修改，每项会输出独立对比章节）</label>
+              <textarea id="cqaCmpDims" class="cqa-field-ta" rows="5">${esc(DEFAULT_DIMENSIONS)}</textarea>
+            </div>
+            <div>
+              <label class="cqa-lbl">📅 选择对标的周报期数（点击按钮切换，改版建议中对标该期大盘 Top 5）</label>
+              <div class="cqa-wk-picker" id="cqaBenchWeeksBar"></div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="cqa-btn cqa-primary" id="cqaRunCmpBtn" style="padding:8px 16px;font-size:13px" disabled>🚀 开始生成对比分析报告</button>
+              <button type="button" class="cqa-btn" id="cqaClearCmpBtn">清空已选视频</button>
+              <span id="cqaCmpStatus" style="font-size:12px;color:#475569">请至少上传 2 条视频/素材</span>
+            </div>
+          </div>
+
+          <div id="cqaCmpResultBox" style="display:none" class="cqa-card"></div>
+        </div>
+      </div>
+
+      <div class="cqa-pane" id="cqaPaneReports">
+        <div class="cqa-body">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <div>
+              <strong style="font-size:14px">📚 我的自有素材对比报告库</strong>
+              <div style="font-size:11.8px;color:#64748B">仅当前账号（${esc(label)}）可见，严格按账号隔离存储</div>
+            </div>
+            <div style="display:flex;gap:6px">
+              <button type="button" class="cqa-btn cqa-sm cqa-primary" id="cqaNewCmpFromLibBtn">＋ 新建视频对比</button>
+              <button type="button" class="cqa-btn cqa-sm" id="cqaRefreshRepBtn">🔄 刷新</button>
+            </div>
+          </div>
+          <div id="cqaReportsContent"></div>
+        </div>
+      </div>
+    ` : "";
+
     drawer.innerHTML = `
       <div class="cqa-head">
         <div class="cqa-head-title">
@@ -490,41 +714,45 @@
           <span>AI 素材问答助手</span>
           <span class="cqa-badge">${esc(weekLabel)}</span>
         </div>
-        <a class="cqa-btn" href="../index.html#compare" title="前往 DeepSeek Harness 控制台进行批量视频对比">⚖️ 视频对比 ↗</a>
+        ${!isPortal ? '<a class="cqa-btn" href="../index.html#compare" title="返回门户批量上传自有视频做对比">⚖️ 视频对比 ↗</a>' : ""}
         <button type="button" class="cqa-btn" id="cqaWideBtn">加宽</button>
         <button type="button" class="cqa-btn" id="cqaClearBtn">清空</button>
         <button type="button" class="cqa-btn" id="cqaCloseBtn">关闭</button>
       </div>
-      <div class="cqa-body" id="cqaBody">
-        <div class="cqa-welcome" id="cqaWelcome">
-          <h4>你好，${esc(label)} 👋</h4>
-          <p>我已接入本期周报全量素材明细、剧情标 v4.0、脚本框架与月度方法论，支持<b>检索排行、画面多模态拆解（看关键帧 / 传图诊断）</b>与改编脚本生成。点击回答里的 <code>▶ MD5</code> 可直接播放原视频。</p>
-          <div class="cqa-chips" id="cqaChips">
-            <button type="button" class="cqa-chip" data-q="本周消耗 Top 5 素材有什么共同点？请列出 MD5 和核心开篇钩子">本周 Top 5 共同点</button>
-            <button type="button" class="cqa-chip" data-q="总结一下本期剧情类素材里，最容易起量的前 3 个细分套路并举例">剧情类爆款套路</button>
-            <button type="button" class="cqa-chip" data-q="对比本周品牌与非品牌跑量素材的差异，并给出 2 条可执行改编方向">品牌 vs 非品牌差异</button>
-            <button type="button" class="cqa-chip" data-q="帮我挑一条本周高增长的贴片面膜或面霜素材，拆解它的前3秒画面与脚本结构">拆解一条高增长素材</button>
+      ${tabsHtml}
+      <div class="cqa-pane active" id="cqaPaneChat">
+        <div class="cqa-body" id="cqaBody">
+          <div class="cqa-welcome" id="cqaWelcome">
+            <h4>你好，${esc(label)} 👋</h4>
+            <p>我已接入本期周报全量素材明细、剧情标 v4.0、脚本框架与月度方法论，支持<b>检索排行、画面多模态拆解（看关键帧 / 传图诊断）</b>与改编脚本生成。点击回答里的 <code>▶ MD5</code> 可直接播放原视频。</p>
+            <div class="cqa-chips" id="cqaChips">
+              <button type="button" class="cqa-chip" data-q="本周消耗 Top 5 素材有什么共同点？请列出 MD5 和核心开篇钩子">本周 Top 5 共同点</button>
+              <button type="button" class="cqa-chip" data-q="总结一下本期剧情类素材里，最容易起量的前 3 个细分套路并举例">剧情类爆款套路</button>
+              <button type="button" class="cqa-chip" data-q="对比本周品牌与非品牌跑量素材的差异，并给出 2 条可执行改编方向">品牌 vs 非品牌差异</button>
+              <button type="button" class="cqa-chip" data-q="帮我挑一条本周高增长的贴片面膜或面霜素材，拆解它的前3秒画面与脚本结构">拆解一条高增长素材</button>
+            </div>
+            <div class="cqa-chips" id="cqaPlugChips" style="margin-top:7px"></div>
           </div>
-          <div class="cqa-chips" id="cqaPlugChips" style="margin-top:7px"></div>
+        </div>
+        <div class="cqa-foot">
+          <div class="cqa-attach-bar" id="cqaAttachBar">
+            <img id="cqaAttachThumb" alt="">
+            <span id="cqaAttachText" style="flex:1"></span>
+            <button type="button" class="cqa-btn cqa-sm" id="cqaAttachClear">移除</button>
+          </div>
+          <div class="cqa-input-row">
+            <input type="file" id="cqaImgInput" accept="image/*" style="display:none">
+            <button type="button" class="cqa-btn" id="cqaImgBtn" title="上传自家素材截图进行多模态诊断（也支持直接粘贴截图）" style="height:42px;padding:0 11px">🖼️</button>
+            <textarea id="cqaInput" class="cqa-input" rows="1" placeholder="输入问题（可问品类排行、画面拆解、脚本改编，或粘贴/上传素材截图诊断）..."></textarea>
+            <button type="button" class="cqa-btn cqa-primary" id="cqaSendBtn" style="height:42px;padding:0 16px">发送</button>
+          </div>
+          <div class="cqa-foot-hint">
+            <span>Enter 发送 · Shift+Enter 换行 · 支持 Ctrl+V 粘贴截图</span>
+            <span id="cqaFootTag">DeepSeek 多模态 Harness</span>
+          </div>
         </div>
       </div>
-      <div class="cqa-foot">
-        <div class="cqa-attach-bar" id="cqaAttachBar">
-          <img id="cqaAttachThumb" alt="">
-          <span id="cqaAttachText" style="flex:1"></span>
-          <button type="button" class="cqa-btn" id="cqaAttachClear" style="padding:2px 8px">移除</button>
-        </div>
-        <div class="cqa-input-row">
-          <input type="file" id="cqaImgInput" accept="image/*" style="display:none">
-          <button type="button" class="cqa-btn" id="cqaImgBtn" title="上传自家素材截图进行多模态诊断（也支持直接粘贴截图）" style="height:42px;padding:0 11px">🖼️</button>
-          <textarea id="cqaInput" class="cqa-input" rows="1" placeholder="输入问题（可问品类排行、画面拆解、脚本改编，或粘贴/上传素材截图诊断）..."></textarea>
-          <button type="button" class="cqa-btn cqa-primary" id="cqaSendBtn" style="height:42px;padding:0 16px">发送</button>
-        </div>
-        <div class="cqa-foot-hint">
-          <span>Enter 发送 · Shift+Enter 换行 · 支持 Ctrl+V 粘贴截图</span>
-          <span id="cqaFootTag">DeepSeek 多模态 Harness</span>
-        </div>
-      </div>
+      ${compareAndReportsHtml}
     `;
 
     const modal = document.createElement("dialog");
@@ -550,20 +778,34 @@
     const plugChips = drawer.querySelector("#cqaPlugChips");
     const footTag = drawer.querySelector("#cqaFootTag");
 
+    function switchTab(tabName) {
+      if (!isPortal) return;
+      state.tab = tabName;
+      drawer.querySelectorAll(".cqa-tab").forEach((b) => b.classList.toggle("active", b.getAttribute("data-tab") === tabName));
+      drawer.querySelector("#cqaPaneChat")?.classList.toggle("active", tabName === "chat");
+      drawer.querySelector("#cqaPaneCompare")?.classList.toggle("active", tabName === "compare");
+      drawer.querySelector("#cqaPaneReports")?.classList.toggle("active", tabName === "reports");
+      drawer.querySelector("#cqaClearBtn").style.display = tabName === "chat" ? "" : "none";
+      if (tabName === "reports") loadMyReports(false);
+      if (tabName === "chat") setTimeout(() => inputEl.focus(), 80);
+    }
+
+    drawer.querySelector("#cqaTabs")?.addEventListener("click", (e) => {
+      const b = e.target.closest(".cqa-tab[data-tab]");
+      if (b) switchTab(b.getAttribute("data-tab"));
+    });
+
     async function syncPlugins() {
       try {
-        const resp = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Agent-Token": agentToken },
-          body: JSON.stringify({ action: "client_config", account, label, agent_token: agentToken }),
-        });
-        const data = await resp.json().catch(() => null);
-        if (!data || !data.ok) return;
-        const list = (data.plugins || []).filter((p) => p.id !== "internal_compare_skill");
+        const data = await postAgent({ action: "client_config" });
+        const list = (data.plugins || []).filter((p) => isPortal || p.id !== "internal_compare_skill");
         state.plugins = list;
         const se = data.search_engine && data.search_engine.enabled ? " · 🌐 联网搜索" : "";
         footTag.textContent = `DeepSeek Harness · ${list.length} 插件${se}`;
         plugChips.innerHTML = list.map((p) => {
+          if (isPortal && p.id === "internal_compare_skill") {
+            return `<button type="button" class="cqa-chip cqa-plug" data-open-compare="1" title="${esc(p.description)}">⚖️ ${esc(p.trigger_chip || p.name)}</button>`;
+          }
           const prompt = p.prompt_example || `请使用「${p.name}」分析本期周报`;
           return `<button type="button" class="cqa-chip cqa-plug" data-plug-id="${esc(p.id)}" data-q="${esc(prompt)}" title="${esc(p.description)}">🧩 ${esc(p.trigger_chip || p.name)}</button>`;
         }).join("");
@@ -571,12 +813,13 @@
     }
 
     function updateAttachUI() {
-      if (state.pendingImage || state.focusMd5) {
+      if (state.pendingImage || state.focusMd5 || state.focusReportId) {
         attachBar.classList.add("show");
         attachThumb.style.display = state.pendingImage ? "block" : "none";
         if (state.pendingImage) attachThumb.src = state.pendingImage;
         const parts = [];
         if (state.focusMd5) parts.push("已锁定素材 [" + state.focusMd5.slice(0, 8) + "]");
+        if (state.focusReportId) parts.push(`已锁定对比报告 #${state.focusReportId}《${state.focusReportTitle}》`);
         if (state.pendingImage) parts.push("已附带截图（多模态视觉分析）");
         attachText.textContent = parts.join(" · ");
       } else {
@@ -589,14 +832,11 @@
       mask.classList.add("open");
       drawer.classList.add("open");
       syncPlugins();
-      if (opts && opts.focusMd5) {
-        state.focusMd5 = opts.focusMd5;
-        updateAttachUI();
-      }
-      if (opts && opts.prefill) {
-        inputEl.value = opts.prefill;
-      }
-      setTimeout(() => inputEl.focus(), 120);
+      if (isPortal && !state.reportsLoaded) loadMyReports(true);
+      if (isPortal && opts && opts.tab) switchTab(opts.tab);
+      if (opts && opts.focusMd5) { state.focusMd5 = opts.focusMd5; updateAttachUI(); }
+      if (opts && opts.prefill) inputEl.value = opts.prefill;
+      if (state.tab === "chat") setTimeout(() => inputEl.focus(), 120);
     }
     function closeDrawer() {
       state.open = false;
@@ -616,7 +856,6 @@
       if (typeof modal.showModal === "function") modal.showModal();
       else window.open(vurl, "_blank", "noopener");
     }
-
     modal.querySelector("#cqaVmClose").onclick = () => {
       const vid = modal.querySelector("#cqaVmVideo");
       vid.pause(); vid.removeAttribute("src"); vid.load();
@@ -634,15 +873,12 @@
     };
     drawer.querySelector("#cqaClearBtn").onclick = () => {
       if (state.busy) return;
-      state.history = [];
-      state.pendingImage = "";
-      state.focusMd5 = "";
+      state.history = []; state.pendingImage = ""; state.focusMd5 = ""; state.focusReportId = 0; state.focusReportTitle = "";
       updateAttachUI();
       bodyEl.querySelectorAll(".cqa-msg").forEach((n) => n.remove());
     };
     drawer.querySelector("#cqaAttachClear").onclick = () => {
-      state.pendingImage = "";
-      state.focusMd5 = "";
+      state.pendingImage = ""; state.focusMd5 = ""; state.focusReportId = 0; state.focusReportTitle = "";
       updateAttachUI();
     };
     drawer.querySelector("#cqaImgBtn").onclick = () => imgInput.click();
@@ -650,10 +886,8 @@
       const f = imgInput.files && imgInput.files[0];
       imgInput.value = "";
       if (!f) return;
-      try {
-        state.pendingImage = await compressImageFile(f);
-        updateAttachUI();
-      } catch (err) { alert(err.message || "图片处理失败"); }
+      try { state.pendingImage = await compressImageFile(f); updateAttachUI(); }
+      catch (err) { alert(err.message || "图片处理失败"); }
     };
     inputEl.addEventListener("paste", async (e) => {
       const items = e.clipboardData && e.clipboardData.items;
@@ -661,14 +895,13 @@
       for (const it of items) {
         if (it.type && it.type.startsWith("image/")) {
           const f = it.getAsFile();
-          if (f) {
-            try { state.pendingImage = await compressImageFile(f); updateAttachUI(); } catch (_) {}
-          }
+          if (f) { try { state.pendingImage = await compressImageFile(f); updateAttachUI(); } catch (_) {} }
         }
       }
     });
 
     drawer.addEventListener("click", (e) => {
+      if (e.target.closest("[data-open-compare]")) { switchTab("compare"); return; }
       const chip = e.target.closest(".cqa-chip[data-q]");
       if (chip) { askQuestion(chip.getAttribute("data-q"), chip.getAttribute("data-plug-id") || ""); return; }
       const refBtn = e.target.closest("[data-cqa-md5]");
@@ -678,25 +911,19 @@
     async function askQuestion(rawQ, pluginId) {
       const q = String(rawQ != null ? rawQ : inputEl.value).trim();
       if (!q || state.busy) return;
-      state.busy = true;
-      sendBtn.disabled = true;
-      inputEl.value = "";
+      state.busy = true; sendBtn.disabled = true; inputEl.value = "";
       const imgData = state.pendingImage;
       const focus = state.focusMd5;
-      state.pendingImage = "";
-      state.focusMd5 = "";
+      const focusRepId = state.focusReportId;
+      state.pendingImage = ""; state.focusMd5 = "";
       updateAttachUI();
 
       const msgWrap = document.createElement("div");
       msgWrap.className = "cqa-msg";
       const qEl = document.createElement("div");
       qEl.className = "cqa-q";
-      qEl.textContent = (focus ? `[针对素材 ${focus.slice(0, 8)}] ` : "") + q;
-      if (imgData) {
-        const im = document.createElement("img");
-        im.src = imgData;
-        qEl.appendChild(im);
-      }
+      qEl.textContent = (focus ? `[针对素材 ${focus.slice(0, 8)}] ` : "") + (focusRepId ? `[对比报告 #${focusRepId}] ` : "") + q;
+      if (imgData) { const im = document.createElement("img"); im.src = imgData; qEl.appendChild(im); }
       const aEl = document.createElement("div");
       aEl.className = "cqa-a";
       aEl.innerHTML = `<div class="cqa-a-head"><span class="cqa-pulse"></span><span>Agent 正在检索本期素材与方法论并深度推理…</span></div>`;
@@ -705,32 +932,20 @@
       bodyEl.scrollTop = bodyEl.scrollHeight;
 
       try {
-        const resp = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Agent-Token": agentToken },
-          body: JSON.stringify({
-            action: "chat",
-            account,
-            label,
-            agent_token: agentToken,
-            period,
-            page,
-            session_id: sessionId,
-            question: q,
-            focus_md5: focus,
-            plugin_id: pluginId || undefined,
-            image_data_url: imgData || undefined,
-            history: state.history.slice(-5),
-          }),
+        const data = await postAgent({
+          action: "chat",
+          period,
+          page,
+          session_id: sessionId,
+          question: q,
+          focus_md5: focus,
+          focus_report_id: focusRepId || undefined,
+          plugin_id: pluginId || undefined,
+          image_data_url: imgData || undefined,
+          history: state.history.slice(-5),
         });
-        const data = await resp.json().catch(() => ({ ok: false, error: "HTTP " + resp.status }));
-        if (!resp.ok || !data.ok) throw new Error(data.error || ("请求失败 (" + resp.status + ")"));
-
         const refs = Array.isArray(data.references) ? data.references : [];
-        refs.forEach((r) => {
-          if (r && r.md5) state.refMap[r.md5.slice(0, 8).toLowerCase()] = r;
-        });
-
+        refs.forEach((r) => { if (r && r.md5) state.refMap[r.md5.slice(0, 8).toLowerCase()] = r; });
         const steps = Array.isArray(data.steps) ? data.steps : [];
         const sec = ((data.latency_ms || 0) / 1000).toFixed(1);
         let inner = `<div class="cqa-a-head"><b>DeepSeek 助手</b><span>· ${esc(data.model_used || "")}</span><span>· ${sec}s</span></div>`;
@@ -742,11 +957,7 @@
           inner += `<div class="cqa-refs"><div class="cqa-refs-title">🎬 引用素材（点击卡片直接播放原视频）</div><div class="cqa-refs-strip">`
             + refs.map((r) => {
               const cov = safeUrl(r.cover_url);
-              const meta = [
-                r.consume != null ? `消耗 ${fmtNum(r.consume)}万` : "",
-                r.ctr != null ? `CTR ${fmtNum(r.ctr, 2)}%` : "",
-                r.drama_label || "",
-              ].filter(Boolean).join(" · ");
+              const meta = [r.consume != null ? `消耗 ${fmtNum(r.consume)}万` : "", r.ctr != null ? `CTR ${fmtNum(r.ctr, 2)}%` : "", r.drama_label || ""].filter(Boolean).join(" · ");
               return `<button type="button" class="cqa-rcard" data-cqa-md5="${esc(r.md5_8)}">
                 <div class="cqa-rthumb">${cov ? `<img src="${esc(cov)}" alt="">` : ""}<span class="cqa-rplay">▶</span></div>
                 <div class="cqa-rinfo">
@@ -755,27 +966,277 @@
                   <div class="cqa-rmeta">🆔 ${esc(r.md5_8)}</div>
                 </div>
               </button>`;
-            }).join("")
-            + `</div></div>`;
+            }).join("") + `</div></div>`;
         }
         aEl.innerHTML = inner;
         state.history.push({ question: q, answer: data.answer });
       } catch (err) {
         aEl.innerHTML = `<div class="cqa-err">⚠️ ${esc(err && err.message ? err.message : String(err))}</div>`;
       } finally {
-        state.busy = false;
-        sendBtn.disabled = false;
+        state.busy = false; sendBtn.disabled = false;
         bodyEl.scrollTop = bodyEl.scrollHeight;
       }
     }
 
     sendBtn.onclick = () => askQuestion();
     inputEl.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        askQuestion();
-      }
+      if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); askQuestion(); }
     });
+
+    // Portal-only Batch Video Compare + Report Vault
+    let loadMyReports = async () => {};
+    if (isPortal) {
+      const vidInput = drawer.querySelector("#cqaVidInput");
+      const vidDrop = drawer.querySelector("#cqaVidDrop");
+      const vidList = drawer.querySelector("#cqaVidList");
+      const cmpTitle = drawer.querySelector("#cqaCmpTitle");
+      const cmpDims = drawer.querySelector("#cqaCmpDims");
+      const benchBar = drawer.querySelector("#cqaBenchWeeksBar");
+      const runCmpBtn = drawer.querySelector("#cqaRunCmpBtn");
+      const cmpStatus = drawer.querySelector("#cqaCmpStatus");
+      const cmpResultBox = drawer.querySelector("#cqaCmpResultBox");
+      const repCntEl = drawer.querySelector("#cqaRepCnt");
+      const reportsContent = drawer.querySelector("#cqaReportsContent");
+
+      function renderBenchWeeks() {
+        const btns = portalWeeks.map((w) => {
+          const active = state.compareIncludeBench && state.comparePeriod === w;
+          return `<button type="button" class="cqa-wk-btn${active ? " active" : ""}" data-bwk="${esc(w)}">${active ? "✓ " : ""}${esc(w)} 期</button>`;
+        });
+        btns.push(`<button type="button" class="cqa-wk-btn none-opt${!state.compareIncludeBench ? " active" : ""}" data-bwk="__none__">🚫 不对标周报</button>`);
+        benchBar.innerHTML = btns.join("");
+      }
+      renderBenchWeeks();
+      benchBar.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-bwk]");
+        if (!b) return;
+        const v = b.getAttribute("data-bwk");
+        if (v === "__none__") state.compareIncludeBench = false;
+        else { state.compareIncludeBench = true; state.comparePeriod = v; }
+        renderBenchWeeks();
+      });
+
+      function renderCompareQueue() {
+        const items = state.compareItems;
+        const ready = items.filter((x) => x.status === "ready").length;
+        const extracting = items.some((x) => x.status === "extracting");
+        runCmpBtn.disabled = state.compareBusy || extracting || ready < 2;
+        if (!items.length) {
+          vidList.innerHTML = "";
+          cmpStatus.textContent = "请至少上传 2 条视频/素材（最多 10 条）";
+          return;
+        }
+        cmpStatus.textContent = extracting
+          ? "正在本地抽帧解码中…"
+          : (ready < 2 ? `已就绪 ${ready} 条，再上传 ${2 - ready} 条即可对比` : `已就绪 ${ready} 条素材，点击开始生成报告`);
+        if (!cmpTitle.value.trim() && ready >= 2) {
+          cmpTitle.value = `自有素材横向对比 (${ready}条) · ${new Date().toISOString().slice(0, 10)}`;
+        }
+        vidList.innerHTML = items.map((it, idx) => `
+          <div class="cqa-vitem">
+            <div class="cqa-vitem-top">
+              <span class="cqa-vnum">${idx + 1}</span>
+              <span class="cqa-vname" title="${esc(it.name)}">${esc(it.name)}</span>
+              <span style="font-size:11px;color:#64748B;white-space:nowrap">${it.status === "extracting" ? "⏳ 抽帧中…" : it.status === "error" ? "❌ 失败" : (it.duration_sec ? it.duration_sec.toFixed(1) + "s · " : "") + it.frames.length + "帧"}</span>
+              <button type="button" class="cqa-btn cqa-sm cqa-danger" data-rm-vid="${esc(it.id)}">移除</button>
+            </div>
+            ${it.status === "error" ? `<div class="cqa-err">${esc(it.error || "抽帧失败")}</div>` : ""}
+            ${it.frames.length ? `<div class="cqa-vframes">${it.frames.map((f) => `<img src="${f}" alt="">`).join("")}</div>` : ""}
+            <div class="cqa-vinputs">
+              <input type="text" class="cqa-field-in" data-vfield="group_tag" data-vid="${esc(it.id)}" value="${esc(it.group_tag)}" placeholder="分组/版本（如：高消耗版 / 剧情A）">
+              <input type="text" class="cqa-field-in" data-vfield="metrics_note" data-vid="${esc(it.id)}" value="${esc(it.metrics_note)}" placeholder="可选备注/数据（如：消耗5万, CTR 3.2%）">
+            </div>
+          </div>
+        `).join("");
+      }
+
+      async function addCompareFiles(fileList) {
+        const files = Array.from(fileList || []).filter((f) => f && ((f.type || "").startsWith("video/") || (f.type || "").startsWith("image/") || /\.(mp4|mov|webm|m4v|jpg|jpeg|png|webp)$/i.test(f.name)));
+        if (!files.length) return;
+        const slots = Math.max(0, 10 - state.compareItems.length);
+        for (const f of files.slice(0, slots)) {
+          const rec = { id: "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), name: f.name, duration_sec: 0, frames: [], group_tag: "", metrics_note: "", status: "extracting", error: "" };
+          state.compareItems.push(rec);
+          renderCompareQueue();
+          try { const out = await extractVideoKeyframes(f); rec.duration_sec = out.duration_sec; rec.frames = out.frames; rec.status = "ready"; }
+          catch (err) { rec.status = "error"; rec.error = err && err.message ? err.message : String(err); }
+          renderCompareQueue();
+        }
+      }
+
+      vidDrop.onclick = () => vidInput.click();
+      vidInput.onchange = () => { addCompareFiles(vidInput.files); vidInput.value = ""; };
+      vidDrop.addEventListener("dragover", (e) => { e.preventDefault(); vidDrop.classList.add("dragover"); });
+      vidDrop.addEventListener("dragleave", () => vidDrop.classList.remove("dragover"));
+      vidDrop.addEventListener("drop", (e) => { e.preventDefault(); vidDrop.classList.remove("dragover"); addCompareFiles(e.dataTransfer && e.dataTransfer.files); });
+      vidList.addEventListener("click", (e) => {
+        const rm = e.target.closest("[data-rm-vid]");
+        if (rm) { state.compareItems = state.compareItems.filter((x) => x.id !== rm.getAttribute("data-rm-vid")); renderCompareQueue(); }
+      });
+      vidList.addEventListener("input", (e) => {
+        const inp = e.target.closest("[data-vfield]");
+        if (!inp) return;
+        const it = state.compareItems.find((x) => x.id === inp.getAttribute("data-vid"));
+        if (it) it[inp.getAttribute("data-vfield")] = inp.value;
+      });
+      drawer.querySelector("#cqaClearCmpBtn").onclick = () => {
+        if (state.compareBusy) return;
+        state.compareItems = []; cmpResultBox.style.display = "none"; cmpResultBox.innerHTML = "";
+        renderCompareQueue();
+      };
+
+      function renderReportInto(container, rep, showBack) {
+        const thumbs = (Array.isArray(rep.videos_meta) ? rep.videos_meta : []).filter((v) => v && v.thumb_data_url)
+          .map((v) => `<div style="text-align:center;flex-shrink:0"><img src="${v.thumb_data_url}" alt="" style="width:52px;height:74px;object-fit:cover;border-radius:6px;border:1px solid #CBD5E1"><div style="font-size:10px;color:#475569">素材${v.index}</div></div>`).join("");
+        container.innerHTML = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-bottom:1px solid #E2E8F0;padding-bottom:8px">
+            <div>
+              <strong style="font-size:14.5px;color:#0F172A">✅ ${esc(rep.title)}</strong>
+              <div class="cqa-rep-meta"><span>报告 #${rep.id}</span><span>· ${rep.n_videos} 条素材</span>${rep.period ? `<span>· 对标 ${esc(rep.period)} 期</span>` : ""}<span>· ${esc(fmtTs(rep.created_at))}</span></div>
+            </div>
+            <div class="cqa-rep-actions">
+              ${showBack ? `<button type="button" class="cqa-btn cqa-sm" data-rbk="1">← 返回列表</button>` : ""}
+              <button type="button" class="cqa-btn cqa-sm cqa-primary" data-rask="1">✦ 追问这份报告</button>
+              <button type="button" class="cqa-btn cqa-sm" data-rcp="1">📋 复制 MD</button>
+              <button type="button" class="cqa-btn cqa-sm" data-rdl="1">⬇ 下载 .md</button>
+              ${showBack ? `<button type="button" class="cqa-btn cqa-sm cqa-danger" data-rdel="1">删除</button>` : `<button type="button" class="cqa-btn cqa-sm" data-rlib="1">📚 去报告库</button>`}
+            </div>
+          </div>
+          ${thumbs ? `<div class="cqa-rep-thumbs">${thumbs}</div>` : ""}
+          <div class="cqa-md">${renderMd(rep.report_md || "", state.refMap)}</div>
+        `;
+        container.querySelector("[data-rcp]")?.addEventListener("click", (ev) => copyText(rep.report_md || "", ev.currentTarget));
+        container.querySelector("[data-rdl]")?.addEventListener("click", () => downloadMd(`对比报告_${rep.id}.md`, rep.report_md || ""));
+        container.querySelector("[data-rlib]")?.addEventListener("click", () => switchTab("reports"));
+        container.querySelector("[data-rask]")?.addEventListener("click", () => {
+          state.focusReportId = Number(rep.id); state.focusReportTitle = String(rep.title || "");
+          updateAttachUI(); switchTab("chat");
+          inputEl.value = `基于刚才的对比报告《${rep.title}》，请给我写一版可直接开拍的迭代分镜脚本。`;
+          inputEl.focus();
+        });
+        container.querySelector("[data-rbk]")?.addEventListener("click", () => { state.activeReport = null; renderReportsList(); });
+        container.querySelector("[data-rdel]")?.addEventListener("click", async () => {
+          if (!confirm("确认删除这份对比报告？")) return;
+          try { await postAgent({ action: "delete_client_report", report_id: rep.id }); state.activeReport = null; loadMyReports(false); }
+          catch (err) { alert(err.message || "删除失败"); }
+        });
+      }
+
+      runCmpBtn.onclick = async () => {
+        const ready = state.compareItems.filter((x) => x.status === "ready");
+        if (ready.length < 2 || state.compareBusy) return;
+        state.compareBusy = true; renderCompareQueue();
+        cmpStatus.textContent = `⏳ 正在将 ${ready.length} 条素材关键帧发往 DeepSeek 多模态引擎对比分析…`;
+        cmpResultBox.style.display = "block";
+        cmpResultBox.innerHTML = `<div class="cqa-a-head"><span class="cqa-pulse"></span><span>正在运行「内部同款·多素材对比分析 Skill」，生成后自动入库…</span></div>`;
+        try {
+          const res = await postAgent({
+            action: "compare_videos",
+            title: cmpTitle.value.trim() || `自有素材横向对比 (${ready.length}条)`,
+            dimensions: cmpDims.value.trim() || DEFAULT_DIMENSIONS,
+            period: state.compareIncludeBench ? state.comparePeriod : "",
+            include_benchmark: state.compareIncludeBench,
+            skill_id: "internal_compare_skill",
+            videos: ready.map((x) => ({ name: x.name, group_tag: x.group_tag, metrics_note: x.metrics_note, duration_sec: x.duration_sec, frames: x.frames })),
+          });
+          cmpStatus.textContent = `✅ 报告 #${res.report.id} 已生成并存入专属数据库！`;
+          renderReportInto(cmpResultBox, res.report, false);
+          loadMyReports(true);
+        } catch (err) {
+          cmpStatus.textContent = "❌ 生成失败";
+          cmpResultBox.innerHTML = `<div class="cqa-err">⚠️ ${esc(err && err.message ? err.message : String(err))}</div>`;
+        } finally {
+          state.compareBusy = false; renderCompareQueue();
+        }
+      };
+
+      function renderReportsList() {
+        if (state.activeReport) {
+          reportsContent.innerHTML = `<div class="cqa-card" id="cqaRepDet"></div>`;
+          renderReportInto(reportsContent.querySelector("#cqaRepDet"), state.activeReport, true);
+          return;
+        }
+        const list = state.reportsList || [];
+        repCntEl.textContent = String(list.length);
+        if (!list.length) {
+          reportsContent.innerHTML = `<div class="cqa-card" style="text-align:center;padding:24px 14px;color:#64748B">
+            <div style="font-weight:700;color:#334155;margin-bottom:5px">专属报告库还是空的</div>
+            <div style="font-size:12px;margin-bottom:10px">上传 2~10 条自家视频，30 秒生成内部同款横向对比报告并自动归档。</div>
+            <button type="button" class="cqa-btn cqa-primary" id="cqaEmptyCmp">⚖️ 立即上传视频对比</button>
+          </div>`;
+          reportsContent.querySelector("#cqaEmptyCmp")?.addEventListener("click", () => switchTab("compare"));
+          return;
+        }
+        reportsContent.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">` + list.map((r) => {
+          const thumbs = (Array.isArray(r.videos_meta) ? r.videos_meta : []).filter((v) => v && v.thumb_data_url).slice(0, 6)
+            .map((v) => `<img src="${v.thumb_data_url}" alt="">`).join("");
+          return `<div class="cqa-rep-card">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+              <strong style="font-size:13.8px;color:#0F172A">#${r.id} · ${esc(r.title)}</strong>
+              <span class="cqa-badge">${r.n_videos} 条素材</span>
+            </div>
+            ${thumbs ? `<div class="cqa-rep-thumbs">${thumbs}</div>` : ""}
+            <div class="cqa-rep-meta"><span>${esc(fmtTs(r.created_at))}</span>${r.period ? `<span>· 对标 ${esc(r.period)} 期</span>` : ""}</div>
+            <div class="cqa-rep-actions">
+              <button type="button" class="cqa-btn cqa-sm cqa-primary" data-vrep="${r.id}">📄 查看完整报告</button>
+              <button type="button" class="cqa-btn cqa-sm" data-arep="${r.id}" data-atitle="${esc(r.title)}">✦ 追问这份报告</button>
+              <button type="button" class="cqa-btn cqa-sm cqa-danger" data-drep="${r.id}">删除</button>
+            </div>
+          </div>`;
+        }).join("") + `</div>`;
+      }
+
+      loadMyReports = async function (silent = false) {
+        if (!silent) reportsContent.innerHTML = `<div class="cqa-card" style="color:#64748B">正在读取专属报告库…</div>`;
+        try {
+          const res = await postAgent({ action: "list_client_reports" });
+          state.reportsList = Array.isArray(res.reports) ? res.reports : [];
+          state.reportsLoaded = true;
+          repCntEl.textContent = String(state.reportsList.length);
+          if (!silent) renderReportsList();
+        } catch (err) {
+          if (!silent) reportsContent.innerHTML = `<div class="cqa-err">⚠️ ${esc(err.message || err)}</div>`;
+        }
+      };
+
+      drawer.querySelector("#cqaRefreshRepBtn").onclick = () => { state.activeReport = null; loadMyReports(false); };
+      drawer.querySelector("#cqaNewCmpFromLibBtn").onclick = () => switchTab("compare");
+      reportsContent.addEventListener("click", async (e) => {
+        const vb = e.target.closest("[data-vrep]");
+        if (vb) {
+          const rid = Number(vb.getAttribute("data-vrep"));
+          reportsContent.innerHTML = `<div class="cqa-card" style="color:#64748B">正在加载报告 #${rid}…</div>`;
+          try { const res = await postAgent({ action: "get_client_report", report_id: rid }); state.activeReport = res.report; renderReportsList(); }
+          catch (err) { reportsContent.innerHTML = `<div class="cqa-err">⚠️ ${esc(err.message || err)}</div>`; }
+          return;
+        }
+        const ab = e.target.closest("[data-arep]");
+        if (ab) {
+          state.focusReportId = Number(ab.getAttribute("data-arep")); state.focusReportTitle = String(ab.getAttribute("data-atitle") || "");
+          updateAttachUI(); switchTab("chat");
+          inputEl.value = `请针对我的对比报告《${state.focusReportTitle}》，总结最值得立刻落地拍摄的 2 个改版方向。`;
+          inputEl.focus();
+          return;
+        }
+        const db = e.target.closest("[data-drep]");
+        if (db) {
+          const rid = Number(db.getAttribute("data-drep"));
+          if (!confirm("确认删除报告 #" + rid + "？")) return;
+          try { await postAgent({ action: "delete_client_report", report_id: rid }); loadMyReports(false); }
+          catch (err) { alert(err.message || "删除失败"); }
+        }
+      });
+
+      window.STMCVipQA = {
+        open: (opts) => openDrawer(opts),
+        openCompare: () => openDrawer({ tab: "compare" }),
+        openReports: () => openDrawer({ tab: "reports" }),
+      };
+
+      const h = (location.hash || "").toLowerCase();
+      if (h === "#compare") setTimeout(() => openDrawer({ tab: "compare" }), 120);
+      else if (h === "#reports") setTimeout(() => openDrawer({ tab: "reports" }), 120);
+    }
 
     function injectCardButtons() {
       document.querySelectorAll(".md5-tag[data-md5]").forEach((tag) => {
@@ -789,8 +1250,7 @@
         btn.textContent = "✦ 问 AI";
         btn.title = "针对这条素材向 AI 助手提问（含画面与脚本拆解）";
         btn.onclick = (ev) => {
-          ev.preventDefault();
-          ev.stopPropagation();
+          ev.preventDefault(); ev.stopPropagation();
           openDrawer({ focusMd5: md5, prefill: "请拆解这条素材的前3秒画面、脚本钩子和起量原因，并给我一版可复刻改编建议。" });
         };
         tag.insertAdjacentElement("afterend", btn);
