@@ -1,4 +1,4 @@
-/* STMC VIP Shared Runtime (Tracker + Client Floating QA Drawer) */
+/* STMC VIP Shared Runtime (Tracker + Lightweight Weekly QA Drawer) */
 (function(){
   "use strict";
   const ctx = window.__STMC_VIP_CTX__ || {};
@@ -218,7 +218,8 @@
   const page = String(ctx.page || "index");
   const isPortal = period === "portal";
   const portalWeeks = Array.isArray(ctx.weeks) ? ctx.weeks : [];
-  if (!endpoint || !agentToken) return;
+  // Portal now uses the full-screen wide Agent Workbench (vip-agent-studio.js) instead of a side drawer
+  if (isPortal || !endpoint || !agentToken) return;
   window.__STMC_VIP_QA_MOUNTED__ = true;
 
   const esc = (s) => String(s ?? "")

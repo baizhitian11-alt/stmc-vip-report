@@ -134,7 +134,7 @@
 <script>
 (function(){
   "use strict";
-  const CFG = {"period": "portal", "page": "index", "vaultPath": "./vault.json", "runtimePath": "./vip-runtime.js", "encPath": "", "isPortal": true, "hashPrefix": "stmc-vip-v1:"};
+  const CFG = {"period": "portal", "page": "index", "vaultPath": "./vault.json", "runtimePath": "./vip-runtime.js", "studioPath": "./vip-agent-studio.js", "encPath": "", "isPortal": true, "hashPrefix": "stmc-vip-v1:"};
   const SESS_KEY = "stmc_vip_session_v1";
   const TTL_MS = 24 * 3600 * 1000;
   const $ = (id) => document.getElementById(id);
@@ -240,17 +240,18 @@
     } catch(_) {}
   }
 
-  function callQA(fnName){
-    let tries = 0;
-    const go = () => {
-      if(window.STMCVipQA && typeof window.STMCVipQA[fnName] === "function"){
-        window.STMCVipQA[fnName]();
-      } else if(tries < 25){
-        tries++;
-        setTimeout(go, 100);
-      }
-    };
-    go();
+  let _studioLoaded = null;
+  function ensureStudioLoaded(url){
+    if(!_studioLoaded){
+      _studioLoaded = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = url;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error("Agent 工作台脚本加载失败"));
+        document.head.appendChild(s);
+      });
+    }
+    return _studioLoaded;
   }
 
   async function renderDecryptedPage(bundle, vault){
@@ -262,7 +263,7 @@
 
     if(CFG.isPortal){
       $("loginForm").style.display = "none";
-      $("pageSub").textContent = "已验证通过，请选择进入「周报入口」或「Agent 模式入口」：";
+      $("pageSub").textContent = "已验证通过，请选择进入「周报入口」或全屏宽屏「Agent 模式入口」：";
       $("portalHead").style.display = "flex";
       $("portalUser").textContent = "当前账号：" + (bundle.label || bundle.account) + " (" + bundle.account + ")";
       $("btnLogout").onclick = () => { clearSession(); location.reload(); };
@@ -275,10 +276,38 @@
       } else {
         $("btnLatestWeek").style.display = "none";
       }
+
+      const studioUrl = (CFG.studioPath || "./vip-agent-studio.js") + "?v=" + rtVer;
+      async function launchWideAgent(initialView){
+        try {
+          setMsg("正在打开全屏宽屏 Agent 工作台…", false);
+          await ensureStudioLoaded(studioUrl);
+          if(typeof window.mountCyberHarness === "function"){
+            window.mountCyberHarness({
+              theme: "light",
+              internalMode: false,
+              initialView: initialView || "chat",
+              account: bundle.account,
+              label: bundle.label || bundle.account,
+              agentEndpoint: agentEndpoint,
+              agentToken: agentToken,
+              weeks: weeks,
+              onLogout: () => { clearSession(); location.reload(); },
+              onBackToPortal: () => {
+                try { history.replaceState(null, "", location.pathname + location.search); } catch(_) {}
+                setMsg("已返回周报入口（随时可再次切换进入全屏 Agent 模式）", false);
+              }
+            });
+          }
+        } catch(err) {
+          setMsg(err && err.message ? err.message : "Agent 工作台加载失败", true);
+        }
+      }
+
       if(agentEndpoint && agentToken){
-        $("btnPortalCompare").onclick = () => callQA("openCompare");
-        $("btnPortalReports").onclick = () => callQA("openReports");
-        $("btnPortalChat").onclick = () => callQA("openAgent");
+        $("btnPortalCompare").onclick = () => launchWideAgent("compare");
+        $("btnPortalReports").onclick = () => launchWideAgent("reports");
+        $("btnPortalChat").onclick = () => launchWideAgent("chat");
       } else {
         $("agentEntryCard").style.display = "none";
       }
@@ -288,7 +317,7 @@
       if(!weeks.length){
         setMsg("当前账号暂无已授权的周报期数，请联系管理员开通。", true);
       } else {
-        setMsg("下方为已授权的全部 " + weeks.length + " 期加密周报，也可随时切换上方「Agent 模式」：", false);
+        setMsg("下方为已授权的全部 " + weeks.length + " 期加密周报，或点上方进入全屏宽屏「Agent 模式」：", false);
         weeks.forEach(w => {
           const a = document.createElement("a");
           a.className = "wk-card";
@@ -304,6 +333,12 @@
       const rsc = document.createElement("script");
       rsc.src = rtUrl;
       document.body.appendChild(rsc);
+
+      // 若通过 #agent / #compare / #reports 直达入口打开，登录后自动进入全屏宽屏 Agent 工作台
+      const h = (location.hash || "").toLowerCase();
+      if(agentEndpoint && agentToken && (h === "#agent" || h === "#compare" || h === "#reports")){
+        launchWideAgent(h === "#compare" ? "compare" : (h === "#reports" ? "reports" : "chat"));
+      }
       return;
     }
 
