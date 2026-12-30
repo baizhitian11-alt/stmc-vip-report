@@ -431,6 +431,7 @@
     open: false,
     wide: false,
     tab: "chat",
+    chatPeriod: portalWeeks[0] || (/^\d{8}$/.test(period) ? period : "portal"),
     busy: false,
     history: [],
     refMap: {},
@@ -711,10 +712,12 @@
       <div class="cqa-head">
         <div class="cqa-head-title">
           <span class="cqa-spark-mini">${sparkSvg}</span>
-          <span>AI 素材问答助手</span>
-          <span class="cqa-badge">${esc(weekLabel)}</span>
+          <span>${isPortal ? "AI Agent 工作台" : "AI 素材问答助手"}</span>
+          ${isPortal && portalWeeks.length
+            ? `<select id="cqaPeriodSel" style="width:auto!important;margin:0!important;padding:3px 8px;border-radius:999px;border:1px solid #BFDBFE;background:#EFF6FF;color:#1D4ED8;font-size:11.5px;font-weight:700;outline:none;cursor:pointer">${portalWeeks.map((w) => `<option value="${esc(w)}">${esc(w)} 期</option>`).join("")}</select>`
+            : `<span class="cqa-badge">${esc(weekLabel)}</span>`}
         </div>
-        ${!isPortal ? '<a class="cqa-btn" href="../index.html#compare" title="返回门户批量上传自有视频做对比">⚖️ 视频对比 ↗</a>' : ""}
+        ${!isPortal ? '<a class="cqa-btn" href="../index.html#compare" title="前往 Agent 模式批量上传视频做对比">⚖️ 视频对比 ↗</a>' : ""}
         <button type="button" class="cqa-btn" id="cqaWideBtn">加宽</button>
         <button type="button" class="cqa-btn" id="cqaClearBtn">清空</button>
         <button type="button" class="cqa-btn" id="cqaCloseBtn">关闭</button>
@@ -777,6 +780,10 @@
     const imgInput = drawer.querySelector("#cqaImgInput");
     const plugChips = drawer.querySelector("#cqaPlugChips");
     const footTag = drawer.querySelector("#cqaFootTag");
+    const periodSel = drawer.querySelector("#cqaPeriodSel");
+    if (periodSel) {
+      periodSel.onchange = () => { state.chatPeriod = periodSel.value || "portal"; };
+    }
 
     function switchTab(tabName) {
       if (!isPortal) return;
@@ -934,8 +941,8 @@
       try {
         const data = await postAgent({
           action: "chat",
-          period,
-          page,
+          period: isPortal ? state.chatPeriod : period,
+          page: isPortal ? "agent_mode" : page,
           session_id: sessionId,
           question: q,
           focus_md5: focus,
@@ -1229,13 +1236,30 @@
 
       window.STMCVipQA = {
         open: (opts) => openDrawer(opts),
-        openCompare: () => openDrawer({ tab: "compare" }),
-        openReports: () => openDrawer({ tab: "reports" }),
+        openAgent: () => {
+          state.wide = true;
+          drawer.classList.add("wide");
+          drawer.querySelector("#cqaWideBtn").textContent = "窄屏";
+          openDrawer({ tab: "chat" });
+        },
+        openCompare: () => {
+          state.wide = true;
+          drawer.classList.add("wide");
+          drawer.querySelector("#cqaWideBtn").textContent = "窄屏";
+          openDrawer({ tab: "compare" });
+        },
+        openReports: () => {
+          state.wide = true;
+          drawer.classList.add("wide");
+          drawer.querySelector("#cqaWideBtn").textContent = "窄屏";
+          openDrawer({ tab: "reports" });
+        },
       };
 
       const h = (location.hash || "").toLowerCase();
-      if (h === "#compare") setTimeout(() => openDrawer({ tab: "compare" }), 120);
-      else if (h === "#reports") setTimeout(() => openDrawer({ tab: "reports" }), 120);
+      if (h === "#agent") setTimeout(() => window.STMCVipQA.openAgent(), 120);
+      else if (h === "#compare") setTimeout(() => window.STMCVipQA.openCompare(), 120);
+      else if (h === "#reports") setTimeout(() => window.STMCVipQA.openReports(), 120);
     }
 
     function injectCardButtons() {

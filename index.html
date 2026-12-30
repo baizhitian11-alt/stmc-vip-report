@@ -17,8 +17,8 @@
     color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
   }
   .wrap {
-    width:min(460px,100%); background:var(--card); border:1px solid var(--line);
-    border-radius:18px; padding:30px 28px 26px; box-shadow:0 18px 48px rgba(34,31,26,.08);
+    width:min(540px,100%); background:var(--card); border:1px solid var(--line);
+    border-radius:18px; padding:28px 26px 24px; box-shadow:0 18px 48px rgba(34,31,26,.08);
   }
   .badge {
     display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:600;
@@ -46,20 +46,28 @@
     margin-top:18px; padding-top:14px; border-top:1px dashed var(--line);
     font-size:12px; color:var(--muted); display:flex; justify-content:space-between; align-items:center;
   }
-  .portal-tools {
-    display:none; flex-direction:column; gap:8px; margin-bottom:14px; padding:13px 14px;
-    border-radius:12px; background:linear-gradient(135deg,#eff6ff,#eef2ff); border:1px solid #bfdbfe;
+  .entry-grid {
+    display:none; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;
   }
-  .portal-tools-title { font-size:13.5px; font-weight:800; color:#1e3a8a; }
-  .portal-tools-sub { font-size:12px; color:#475569; line-height:1.45; }
-  .portal-tools-btns { display:flex; flex-wrap:wrap; gap:7px; margin-top:2px; }
+  @media (max-width:520px) { .entry-grid { grid-template-columns:1fr; } }
+  .entry-card {
+    display:flex; flex-direction:column; gap:7px; padding:14px; border-radius:13px;
+    border:1.5px solid var(--line); background:#fff; text-align:left; transition:.15s;
+  }
+  .entry-card.active-mode { border-color:var(--accent); background:#fffbf2; }
+  .entry-card.agent-mode { border-color:#93c5fd; background:linear-gradient(145deg,#eff6ff,#f5f3ff); }
+  .entry-card-title { font-size:14.5px; font-weight:800; color:var(--ink); display:flex; align-items:center; justify-content:space-between; }
+  .entry-card-sub { font-size:11.8px; color:var(--muted); line-height:1.45; flex:1; }
+  .entry-card-btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
   .pt-btn {
     cursor:pointer; border:1px solid #93c5fd; background:#fff; color:#1d4ed8;
-    padding:7px 11px; border-radius:8px; font-size:12px; font-weight:700; transition:.14s;
+    padding:6px 10px; border-radius:8px; font-size:12px; font-weight:700; transition:.14s; text-decoration:none;
   }
   .pt-btn:hover { background:#dbeafe; }
   .pt-btn.solid { background:#2563eb; border-color:#2563eb; color:#fff; }
   .pt-btn.solid:hover { background:#1d4ed8; }
+  .pt-btn.warm { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .pt-btn.warm:hover { background:var(--accent-hover); }
   .portal-list { display:none; flex-direction:column; gap:10px; margin-top:6px; max-height:420px; overflow-y:auto; padding-right:2px; }
   .wk-card {
     display:flex; justify-content:space-between; align-items:center; padding:13px 15px;
@@ -90,13 +98,22 @@
     <span id="portalUser"></span>
     <button type="button" class="btn-out" id="btnLogout">退出登录</button>
   </div>
-  <div class="portal-tools" id="portalTools">
-    <div class="portal-tools-title">⚖️ 自有视频批量对比分析 & AI 助手</div>
-    <div class="portal-tools-sub">上传 2~10 条自家广告视频，可选任意一期周报大盘对标，30 秒生成内部同款横向对比报告并自动存入专属库。</div>
-    <div class="portal-tools-btns">
-      <button type="button" class="pt-btn solid" id="btnPortalCompare">⚖️ 批量上传视频对比</button>
-      <button type="button" class="pt-btn" id="btnPortalReports">📚 我的对比报告库</button>
-      <button type="button" class="pt-btn" id="btnPortalChat">✦ AI 问答助手</button>
+  <div class="entry-grid" id="entryGrid">
+    <div class="entry-card active-mode">
+      <div class="entry-card-title"><span>📊 周报入口</span><span style="font-size:11px;color:var(--accent)" id="entryWkCnt"></span></div>
+      <div class="entry-card-sub">按期浏览完整内部版周报（含原视频链接、剧情标 v4.0 与悬浮问答）。</div>
+      <div class="entry-card-btns">
+        <a class="pt-btn warm" id="btnLatestWeek" href="#">进入最新期 →</a>
+      </div>
+    </div>
+    <div class="entry-card agent-mode" id="agentEntryCard">
+      <div class="entry-card-title"><span>✦ Agent 模式入口</span><span style="font-size:11px;color:#2563eb">全能助手</span></div>
+      <div class="entry-card-sub">支持任意提问、多模态看帧、批量上传自有视频对比（可选期数）与专属报告库。</div>
+      <div class="entry-card-btns">
+        <button type="button" class="pt-btn solid" id="btnPortalChat">✦ 对话提问</button>
+        <button type="button" class="pt-btn" id="btnPortalCompare">⚖️ 视频对比</button>
+        <button type="button" class="pt-btn" id="btnPortalReports">📚 报告库</button>
+      </div>
     </div>
   </div>
   <div class="portal-list" id="portalList"></div>
@@ -245,16 +262,25 @@
 
     if(CFG.isPortal){
       $("loginForm").style.display = "none";
-      $("pageSub").textContent = "已验证通过，点击任意期数免密进入完整版周报，或直接上传自家视频做横向对比：";
+      $("pageSub").textContent = "已验证通过，请选择进入「周报入口」或「Agent 模式入口」：";
       $("portalHead").style.display = "flex";
       $("portalUser").textContent = "当前账号：" + (bundle.label || bundle.account) + " (" + bundle.account + ")";
       $("btnLogout").onclick = () => { clearSession(); location.reload(); };
       const weeks = bundle.weeks || Object.keys(bundle.week_keys || {}).sort().reverse();
+      $("entryGrid").style.display = "grid";
+      $("entryWkCnt").textContent = weeks.length ? ("共 " + weeks.length + " 期") : "暂无";
+      if(weeks.length){
+        $("btnLatestWeek").href = "./" + encodeURIComponent(weeks[0]) + "/index.html";
+        $("btnLatestWeek").textContent = "进入最新期 " + weeks[0] + " →";
+      } else {
+        $("btnLatestWeek").style.display = "none";
+      }
       if(agentEndpoint && agentToken){
-        $("portalTools").style.display = "flex";
         $("btnPortalCompare").onclick = () => callQA("openCompare");
         $("btnPortalReports").onclick = () => callQA("openReports");
-        $("btnPortalChat").onclick = () => callQA("open");
+        $("btnPortalChat").onclick = () => callQA("openAgent");
+      } else {
+        $("agentEntryCard").style.display = "none";
       }
       const list = $("portalList");
       list.innerHTML = "";
@@ -262,12 +288,12 @@
       if(!weeks.length){
         setMsg("当前账号暂无已授权的周报期数，请联系管理员开通。", true);
       } else {
-        setMsg("共授权 " + weeks.length + " 期周报（每期均内置 AI 助手）", false);
+        setMsg("下方为已授权的全部 " + weeks.length + " 期加密周报，也可随时切换上方「Agent 模式」：", false);
         weeks.forEach(w => {
           const a = document.createElement("a");
           a.className = "wk-card";
           a.href = "./" + encodeURIComponent(w) + "/index.html";
-          a.innerHTML = '<div><div class="wk-title">' + w + ' 素材周报（完整版）</div><div class="wk-sub">原视频链接 · 剧情标 v4.0 · AI 问答助手</div></div><span class="wk-go">进入 →</span>';
+          a.innerHTML = '<div><div class="wk-title">' + w + ' 素材周报（完整版）</div><div class="wk-sub">原视频链接 · 剧情标 v4.0 · 悬浮问答助手</div></div><span class="wk-go">进入 →</span>';
           list.appendChild(a);
         });
       }
