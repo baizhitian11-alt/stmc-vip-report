@@ -678,6 +678,9 @@
     const account = String(opts.account || "unknown");
     const label = String(opts.label || account);
     const endpoint = String(opts.agentEndpoint || "/api/vip/harness").trim();
+    const uploadCompareEndpoint = String(
+      opts.uploadCompareEndpoint || (!opts.internalMode && endpoint.startsWith("/api/vip-agent") ? "/api/vip-agent/upload-compare" : "")
+    ).trim();
     const agentToken = String(opts.agentToken || "").trim();
     const isInternal = Boolean(opts.internalMode);
     const isLight = String(opts.theme || (isInternal ? "cyber" : "light")) === "light";
@@ -854,15 +857,17 @@
             <div class="cy-panel">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
                 <strong style="font-size:15.5px;color:#F8FAFC">⚖️ 批量视频对比实验室 · 内部同款 Skill</strong>
-                <span class="cy-hud-chip">本地抽帧 5帧/条（自动跳过黑场）· 自动入专属库</span>
+                <span class="cy-hud-chip">${uploadCompareEndpoint ? "🎙️ 画面5帧 + 音轨逐字台词双模态 · 上海直连" : "本地抽帧 5帧/条（自动跳过黑场）· 自动入专属库"}</span>
               </div>
               <div style="font-size:12.5px;color:#94A3B8">
-                一次拖入或选择 <b>2~10 条</b> 自有视频（MP4 / MOV / WebM）或分镜图。浏览器本地自动按时间顺序抽取 5 帧有效关键画面（自动避开片头黑场），由 DeepSeek-V4.1-Flash 多模态引擎严格按照内部对比分析 Skill 输出完整横向报告，并永久存入你的专属加密报告库。
+                ${uploadCompareEndpoint
+                  ? "一次拖入或选择 <b>2~10 条</b> 自有视频（MP4 / MOV / WebM）或分镜图。上海服务器将通过 <b>ffmpeg 精准抽 5 帧有效关键画面（自动跳过黑场）+ 本地语音识别转写完整逐字口播台词</b>，交由 DeepSeek-V4.1-Flash 多模态引擎结合画面与台词输出完整横向报告，并永久存入你的专属加密报告库。"
+                  : "一次拖入或选择 <b>2~10 条</b> 自有视频（MP4 / MOV / WebM）或分镜图。浏览器本地自动按时间顺序抽取 5 帧有效关键画面（自动避开片头黑场），由 DeepSeek-V4.1-Flash 多模态引擎严格按照内部对比分析 Skill 输出完整横向报告，并永久存入你的专属加密报告库。"}
               </div>
               <input type="file" id="cyVidInput" accept="video/*,image/*" multiple style="display:none">
               <div class="cy-drop" id="cyVidDrop">
                 <b>📁 点击选择或拖拽 2~10 条自有视频 / 图片到此处</b>
-                <span>支持多选批量上传 · 零大文件上传等待 · 数据按账号严格隔离</span>
+                <span>${uploadCompareEndpoint ? "支持 MP4 / MOV / WebM 原片直传（含 HEVC/H.265）· 自动听台词 + 看分镜 · 按账号严格隔离" : "支持多选批量上传 · 零大文件上传等待 · 数据按账号严格隔离"}</span>
               </div>
               <div id="cyVidList" style="display:flex;flex-direction:column;gap:9px"></div>
             </div>
@@ -1262,14 +1267,20 @@
       if (!files.length) return;
       const slots = Math.max(0, 10 - state.compareItems.length);
       for (const f of files.slice(0, slots)) {
-        const rec = { id: "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), name: f.name, duration_sec: 0, frames: [], group_tag: "", metrics_note: "", status: "extracting", error: "" };
+        const isVideoFile = Boolean((f.type || "").startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
+        const rec = { id: "v_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 6), name: f.name, file: isVideoFile ? f : null, isVideo: isVideoFile, duration_sec: 0, frames: [], group_tag: "", metrics_note: "", status: "extracting", error: "" };
         state.compareItems.push(rec);
         renderCompareQueue();
         try {
           const out = await extractVideoKeyframes(f);
           rec.duration_sec = out.duration_sec; rec.frames = out.frames; rec.status = "ready";
         } catch (err) {
-          rec.status = "error"; rec.error = err && err.message ? err.message : String(err);
+          if (uploadCompareEndpoint && isVideoFile) {
+            // 浏览器解码不了的编码（如 H.265/HEVC）可由上海服务器 ffmpeg 直接解码抽帧 + 转写台词
+            rec.duration_sec = 0; rec.frames = []; rec.status = "ready";
+          } else {
+            rec.status = "error"; rec.error = err && err.message ? err.message : String(err);
+          }
         }
         renderCompareQueue();
       }
@@ -1297,14 +1308,19 @@
     };
 
     function renderReportView(container, rep, showBack) {
-      const thumbs = (Array.isArray(rep.videos_meta) ? rep.videos_meta : [])
+      const metas = Array.isArray(rep.videos_meta) ? rep.videos_meta : [];
+      const thumbs = metas
         .filter((v) => v && v.thumb_data_url)
-        .map((v) => `<div style="text-align:center;flex-shrink:0"><img src="${v.thumb_data_url}" alt="" style="width:54px;height:78px;object-fit:cover;border-radius:7px;border:1px solid rgba(56,189,248,.35)"><div style="font-size:10px;color:#94A3B8;margin-top:2px">素材${v.index}</div></div>`).join("");
+        .map((v) => `<div style="text-align:center;flex-shrink:0"><img src="${v.thumb_data_url}" alt="" style="width:54px;height:78px;object-fit:cover;border-radius:7px;border:1px solid rgba(56,189,248,.35)"><div style="font-size:10px;color:#94A3B8;margin-top:2px">素材${v.index}${v.transcript ? " 🎙️" : ""}</div></div>`).join("");
+      const transcripts = metas.filter((v) => v && v.transcript && String(v.transcript).trim());
+      const transcriptBlock = transcripts.length
+        ? `<details class="cy-steps"><summary>🎙️ 展开逐字口播台词（已转写 ${transcripts.length}/${metas.length} 条视频音轨）</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">${transcripts.map((v) => `<div style="padding:8px 10px;border-radius:8px;background:rgba(15,23,42,.04);border:1px solid rgba(148,163,184,.25)"><div style="font-weight:700;font-size:12px;margin-bottom:4px">素材${v.index} · ${esc(v.name || "")}</div><pre style="margin:0;white-space:pre-wrap;font-size:12px;line-height:1.55;font-family:inherit;opacity:.92">${esc(v.transcript)}</pre></div>`).join("")}</div></details>`
+        : "";
       container.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid rgba(56,189,248,.2);padding-bottom:10px">
           <div>
             <strong style="font-size:15px;color:#F8FAFC">✅ ${esc(rep.title)}</strong>
-            <div style="font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#94A3B8;margin-top:2px">REPORT #${rep.id} · ${rep.n_videos} 条素材 · ${esc(rep.model_used || "")}${rep.latency_ms ? " · " + (rep.latency_ms / 1000).toFixed(1) + "s" : ""} · ${esc(fmtTs(rep.created_at))}</div>
+            <div style="font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#94A3B8;margin-top:2px">REPORT #${rep.id} · ${rep.n_videos} 条素材${transcripts.length ? " · 🎙️含音轨台词" : ""} · ${esc(rep.model_used || "")}${rep.latency_ms ? " · " + (rep.latency_ms / 1000).toFixed(1) + "s" : ""} · ${esc(fmtTs(rep.created_at))}</div>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
             ${showBack ? `<button type="button" class="cy-btn cy-sm" data-rback="1">← 返回列表</button>` : ""}
@@ -1315,6 +1331,7 @@
           </div>
         </div>
         ${thumbs ? `<div class="cy-rep-thumbs">${thumbs}</div>` : ""}
+        ${transcriptBlock}
         <div class="cy-md">${renderMd(rep.report_md || "", state.refMap)}</div>
       `;
       container.querySelector("[data-rcopy]")?.addEventListener("click", (ev) => copyText(rep.report_md || "", ev.currentTarget));
@@ -1340,20 +1357,53 @@
       const ready = state.compareItems.filter((x) => x.status === "ready");
       if (ready.length < 2 || state.compareBusy) return;
       state.compareBusy = true; renderCompareQueue();
-      cmpStatus.textContent = `⏳ 正在将 ${ready.length} 条素材关键帧发往 DeepSeek 多模态引擎对比分析（约 15~35 秒）…`;
+      const useServerAsr = Boolean(uploadCompareEndpoint && ready.some((x) => x.file));
+      cmpStatus.textContent = useServerAsr
+        ? `🎙️ 正在上传 ${ready.length} 条素材至上海服务器：ffmpeg 精准抽帧 + 音轨逐字台词转写 + DeepSeek 深度对比（约 30~90 秒）…`
+        : `⏳ 正在将 ${ready.length} 条素材关键帧发往 DeepSeek 多模态引擎对比分析（约 20~60 秒）…`;
       cmpResultBox.style.display = "flex";
-      cmpResultBox.innerHTML = `<div class="cy-a-head"><span class="cy-pulse"></span><span>正在执行内部同款「多素材横向对比分析 Skill」，生成后自动入库…</span></div>`;
+      cmpResultBox.innerHTML = `<div class="cy-a-head"><span class="cy-pulse"></span><span>${useServerAsr ? "正在执行「画面关键帧 + 完整语音台词」双模态对比分析，生成后自动入库…" : "正在执行内部同款「多素材横向对比分析 Skill」，生成后自动入库…"}</span></div>`;
       try {
-        const res = await postAgent({
-          action: "compare_videos",
-          title: cmpTitle.value.trim() || `自有素材横向对比 (${ready.length}条)`,
-          dimensions: cmpDims.value.trim() || DEFAULT_DIMENSIONS,
-          period: state.compareIncludeBench ? state.comparePeriod : "",
-          include_benchmark: state.compareIncludeBench,
-          skill_id: "internal_compare_skill",
-          videos: ready.map((x) => ({ name: x.name, group_tag: x.group_tag, metrics_note: x.metrics_note, duration_sec: x.duration_sec, frames: x.frames })),
-        });
-        cmpStatus.textContent = `✅ 报告 #${res.report.id} 已生成并存入专属数据库`;
+        let res;
+        if (useServerAsr) {
+          const fd = new FormData();
+          fd.append("account", account);
+          fd.append("label", label);
+          fd.append("agent_token", agentToken);
+          fd.append("title", cmpTitle.value.trim() || `自有素材横向对比 (${ready.length}条)`);
+          fd.append("dimensions", cmpDims.value.trim() || DEFAULT_DIMENSIONS);
+          fd.append("period", state.compareIncludeBench ? state.comparePeriod : "");
+          fd.append("include_benchmark", state.compareIncludeBench ? "true" : "false");
+          fd.append("skill_id", "internal_compare_skill");
+          const metaItems = [];
+          ready.forEach((x, idx) => {
+            if (x.file) {
+              const fieldKey = `video_${idx}`;
+              fd.append(fieldKey, x.file, x.name);
+              metaItems.push({ index: idx, file_field: fieldKey, name: x.name, group_tag: x.group_tag, metrics_note: x.metrics_note, duration_sec: x.duration_sec, fallback_frames: x.frames });
+            } else {
+              metaItems.push({ index: idx, file_field: "", name: x.name, group_tag: x.group_tag, metrics_note: x.metrics_note, duration_sec: x.duration_sec, fallback_frames: x.frames });
+            }
+          });
+          fd.append("meta_json", JSON.stringify(metaItems));
+          const headers = {};
+          if (!isInternal && agentToken) headers["X-Agent-Token"] = agentToken;
+          const resp = await fetch(uploadCompareEndpoint, { method: "POST", headers, body: fd });
+          const data = await resp.json().catch(() => ({ ok: false, error: "HTTP " + resp.status }));
+          if (!resp.ok || !data.ok) throw new Error(data.error || ("服务器分析失败 (" + resp.status + ")"));
+          res = data;
+        } else {
+          res = await postAgent({
+            action: "compare_videos",
+            title: cmpTitle.value.trim() || `自有素材横向对比 (${ready.length}条)`,
+            dimensions: cmpDims.value.trim() || DEFAULT_DIMENSIONS,
+            period: state.compareIncludeBench ? state.comparePeriod : "",
+            include_benchmark: state.compareIncludeBench,
+            skill_id: "internal_compare_skill",
+            videos: ready.map((x) => ({ name: x.name, group_tag: x.group_tag, metrics_note: x.metrics_note, duration_sec: x.duration_sec, frames: x.frames })),
+          });
+        }
+        cmpStatus.textContent = `✅ 报告 #${res.report.id} 已生成并存入专属数据库${res.asr_summary ? " · " + res.asr_summary : ""}`;
         renderReportView(cmpResultBox, res.report, false);
         loadMyReports(true);
       } catch (err) {
