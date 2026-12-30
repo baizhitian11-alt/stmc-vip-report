@@ -343,6 +343,7 @@
   .cqa-md h1,.cqa-md h2{font-size:15px;font-weight:800;color:#1D4ED8;margin:12px 0 6px;padding-bottom:4px;border-bottom:1px solid #EFF6FF}
   .cqa-md h3,.cqa-md h4{font-size:13.8px;font-weight:800;color:#0F172A;margin:10px 0 4px}
   .cqa-md p{margin:5px 0}
+  .cqa-md hr{border:0;border-top:1px solid #E2E8F0;margin:12px 0}
   .cqa-md ul,.cqa-md ol{margin:5px 0;padding-left:20px}
   .cqa-md li{margin:3px 0}
   .cqa-md blockquote{margin:8px 0;padding:7px 11px;border-left:3px solid #2563EB;background:#EFF6FF;border-radius:0 7px 7px 0;color:#1E3A8A}
@@ -496,6 +497,7 @@
     for (const ln of lines) {
       if (/^\s*\|.+\|\s*$/.test(ln)) { flushList(); tbl.push(ln.trim()); continue; }
       flushTbl();
+      if (/^\s*[-*_]{3,}\s*$/.test(ln)) { flushList(); html += "<hr>"; continue; }
       const h = ln.match(/^(#{1,4})\s+(.+)$/);
       if (h) { flushList(); const lv = h[1].length; html += `<h${lv}>${fmtInline(h[2])}</h${lv}>`; continue; }
       const bq = ln.match(/^>\s?(.*)$/);
@@ -544,6 +546,23 @@
     });
   }
 
+  function isFrameDark(ctx2d, w, h) {
+    try {
+      const data = ctx2d.getImageData(0, 0, w, h).data;
+      let sum = 0, cnt = 0;
+      const stepX = Math.max(1, Math.floor(w / 10));
+      const stepY = Math.max(1, Math.floor(h / 10));
+      for (let y = 0; y < h; y += stepY) {
+        for (let x = 0; x < w; x += stepX) {
+          const i = (y * w + x) * 4;
+          sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          cnt++;
+        }
+      }
+      return cnt > 0 && (sum / cnt) < 12;
+    } catch { return false; }
+  }
+
   function extractVideoKeyframes(file) {
     if (file.type && file.type.startsWith("image/")) {
       return compressImageFile(file, 460, 0.76).then((u) => ({ duration_sec: 0, frames: [u] }));
@@ -558,18 +577,35 @@
         URL.revokeObjectURL(objUrl);
       };
       const fail = (msg) => { if (done) return; done = true; cleanup(); reject(new Error(msg)); };
-      const timer = setTimeout(() => fail("视频解码超时（建议 MP4 H.264）"), 20000);
+      const timer = setTimeout(() => fail("视频解码超时（建议 MP4 H.264）"), 25000);
+      const seekAndDraw = async (t, cv, ctx2d, cw, ch) => {
+        await new Promise((resSeek) => {
+          let settled = false;
+          const finish = () => { if (!settled) { settled = true; resSeek(); } };
+          const st = setTimeout(finish, 3500);
+          vid.onseeked = () => {
+            clearTimeout(st);
+            requestAnimationFrame(() => setTimeout(finish, 60));
+          };
+          try { vid.currentTime = t; } catch (_) { clearTimeout(st); finish(); }
+        });
+        ctx2d.drawImage(vid, 0, 0, cw, ch);
+        return { dark: isFrameDark(ctx2d, cw, ch), url: cv.toDataURL("image/jpeg", 0.74) };
+      };
       vid.onerror = () => { clearTimeout(timer); fail("浏览器无法解码该视频格式（建议 MP4/MOV/WebM）"); };
-      vid.onloadedmetadata = async () => {
+      let started = false;
+      const runExtract = async () => {
+        if (started) return;
+        started = true;
         try {
           const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 5;
-          const times = dur <= 1.6
-            ? [0.05, dur * 0.5, Math.max(0.05, dur - 0.1)]
-            : [Math.min(0.4, dur * 0.06), Math.min(2.5, dur * 0.24), dur * 0.52, Math.max(dur * 0.78, dur - 0.4)];
+          const times = dur <= 1.8
+            ? [0.15, dur * 0.5, Math.max(0.15, dur - 0.15)]
+            : [Math.min(0.8, dur * 0.08), Math.min(2.6, dur * 0.22), dur * 0.44, dur * 0.68, Math.max(dur * 0.86, dur - 0.6)];
           const uniq = [];
           for (const t of times) {
-            const ct = Math.max(0, Math.min(dur - 0.05, t));
-            if (!uniq.length || Math.abs(ct - uniq[uniq.length - 1]) >= 0.2) uniq.push(ct);
+            const ct = Math.max(0.05, Math.min(dur - 0.08, t));
+            if (!uniq.length || Math.abs(ct - uniq[uniq.length - 1]) >= 0.25) uniq.push(ct);
           }
           const vw = vid.videoWidth || 480, vh = vid.videoHeight || 854, maxDim = 440;
           let cw = vw, ch = vh;
@@ -580,23 +616,27 @@
           }
           const cv = document.createElement("canvas");
           cv.width = cw; cv.height = ch;
-          const ctx2d = cv.getContext("2d");
+          const ctx2d = cv.getContext("2d", { willReadFrequently: true });
           const frames = [];
           for (const t of uniq) {
-            await new Promise((resSeek) => {
-              let settled = false;
-              const finish = () => { if (!settled) { settled = true; resSeek(); } };
-              const st = setTimeout(finish, 3500);
-              vid.onseeked = () => { clearTimeout(st); finish(); };
-              try { vid.currentTime = t; } catch (_) { clearTimeout(st); finish(); }
-            });
-            ctx2d.drawImage(vid, 0, 0, cw, ch);
-            frames.push(cv.toDataURL("image/jpeg", 0.74));
+            let shot = await seekAndDraw(t, cv, ctx2d, cw, ch);
+            if (shot.dark && dur > 1.5) {
+              const deltas = t > dur * 0.7 ? [-0.6, -1.4, -2.4] : [0.55, 1.25, 2.2];
+              for (const delta of deltas) {
+                const nt = Math.max(0.08, Math.min(dur - 0.1, t + delta));
+                if (Math.abs(nt - vid.currentTime) < 0.03) continue;
+                const retry = await seekAndDraw(nt, cv, ctx2d, cw, ch);
+                if (!retry.dark) { shot = retry; break; }
+              }
+            }
+            frames.push(shot.url);
           }
           clearTimeout(timer); done = true; cleanup();
           resolve({ duration_sec: dur, frames });
         } catch (err) { clearTimeout(timer); fail(err && err.message ? err.message : "抽帧失败"); }
       };
+      vid.onloadeddata = runExtract;
+      vid.onloadedmetadata = () => setTimeout(runExtract, 450);
       vid.src = objUrl;
     });
   }

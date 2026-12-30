@@ -234,6 +234,7 @@
   .cy-md h1,.cy-md h2{font-size:15.5px;font-weight:800;color:#38BDF8;margin:14px 0 7px;padding-bottom:5px;border-bottom:1px solid rgba(56,189,248,.2)}
   .cy-md h3,.cy-md h4{font-size:14px;font-weight:800;color:#E0E7FF;margin:11px 0 5px}
   .cy-md p{margin:6px 0}
+  .cy-md hr{border:0;border-top:1px solid rgba(56,189,248,.22);margin:14px 0}
   .cy-md ul,.cy-md ol{margin:6px 0;padding-left:20px}
   .cy-md li{margin:3px 0}
   .cy-md strong{color:#F8FAFC}
@@ -307,7 +308,7 @@
   .cy-vitem{border:1px solid rgba(56,189,248,.22);border-radius:11px;padding:10px 12px;background:rgba(15,23,42,.72);display:flex;flex-direction:column;gap:8px}
   .cy-vtop{display:flex;align-items:center;gap:8px}
   .cy-vnum{width:23px;height:23px;border-radius:6px;background:linear-gradient(135deg,#06B6D4,#6366F1);color:#fff;font-size:11.5px;font-weight:900;display:grid;place-items:center;flex-shrink:0}
-  .cy-vframes{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+  .cy-vframes{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
   .cy-vframes img{width:100%;height:78px;object-fit:cover;border-radius:7px;border:1px solid rgba(56,189,248,.28);background:#020617}
   .cy-vinputs{display:grid;grid-template-columns:1fr 1.6fr;gap:8px}
   .cy-fin,.cy-fta{
@@ -416,6 +417,7 @@
   .cy-app.cy-light .cy-step-list{color:#334155}
   .cy-app.cy-light .cy-md{color:#1E293B}
   .cy-app.cy-light .cy-md h1,.cy-app.cy-light .cy-md h2{color:#1D4ED8;border-bottom-color:#EFF6FF}
+  .cy-app.cy-light .cy-md hr{border-top-color:#E2E8F0}
   .cy-app.cy-light .cy-md h3,.cy-app.cy-light .cy-md h4{color:#0F172A}
   .cy-app.cy-light .cy-md strong{color:#0F172A}
   .cy-app.cy-light .cy-md a{color:#2563EB}
@@ -494,6 +496,7 @@
     for (const ln of lines) {
       if (/^\s*\|.+\|\s*$/.test(ln)) { flushList(); tbl.push(ln.trim()); continue; }
       flushTbl();
+      if (/^\s*[-*_]{3,}\s*$/.test(ln)) { flushList(); html += "<hr>"; continue; }
       const h = ln.match(/^(#{1,4})\s+(.+)$/);
       if (h) { flushList(); const lv = h[1].length; html += `<h${lv}>${fmtInline(h[2])}</h${lv}>`; continue; }
       const bq = ln.match(/^>\s?(.*)$/);
@@ -542,6 +545,23 @@
     });
   }
 
+  function isFrameDark(ctx2d, w, h) {
+    try {
+      const data = ctx2d.getImageData(0, 0, w, h).data;
+      let sum = 0, cnt = 0;
+      const stepX = Math.max(1, Math.floor(w / 10));
+      const stepY = Math.max(1, Math.floor(h / 10));
+      for (let y = 0; y < h; y += stepY) {
+        for (let x = 0; x < w; x += stepX) {
+          const i = (y * w + x) * 4;
+          sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          cnt++;
+        }
+      }
+      return cnt > 0 && (sum / cnt) < 12;
+    } catch { return false; }
+  }
+
   function extractVideoKeyframes(file) {
     if (file.type && file.type.startsWith("image/")) {
       return compressImageFile(file, 460, 0.76).then((u) => ({ duration_sec: 0, frames: [u] }));
@@ -556,19 +576,43 @@
         URL.revokeObjectURL(objUrl);
       };
       const fail = (msg) => { if (done) return; done = true; cleanup(); reject(new Error(msg)); };
-      const timer = setTimeout(() => fail("视频解码超时（建议标准 MP4 H.264）"), 20000);
+      const timer = setTimeout(() => fail("视频解码超时（建议标准 MP4 H.264）"), 25000);
+
+      const seekAndDraw = async (t, cv, ctx2d, cw, ch) => {
+        await new Promise((resSeek) => {
+          let settled = false;
+          const finish = () => { if (!settled) { settled = true; resSeek(); } };
+          const st = setTimeout(finish, 3500);
+          vid.onseeked = () => {
+            clearTimeout(st);
+            requestAnimationFrame(() => setTimeout(finish, 60));
+          };
+          try { vid.currentTime = t; } catch (_) { clearTimeout(st); finish(); }
+        });
+        ctx2d.drawImage(vid, 0, 0, cw, ch);
+        return { dark: isFrameDark(ctx2d, cw, ch), url: cv.toDataURL("image/jpeg", 0.74) };
+      };
 
       vid.onerror = () => { clearTimeout(timer); fail("浏览器无法解码该视频格式（建议 MP4/MOV/WebM）"); };
-      vid.onloadedmetadata = async () => {
+      let started = false;
+      const runExtract = async () => {
+        if (started) return;
+        started = true;
         try {
           const dur = Number.isFinite(vid.duration) && vid.duration > 0 ? vid.duration : 5;
-          const times = dur <= 1.6
-            ? [0.05, dur * 0.5, Math.max(0.05, dur - 0.1)]
-            : [Math.min(0.4, dur * 0.06), Math.min(2.5, dur * 0.24), dur * 0.52, Math.max(dur * 0.78, dur - 0.4)];
+          const rawTimes = dur <= 1.8
+            ? [0.15, dur * 0.5, Math.max(0.15, dur - 0.15)]
+            : [
+                Math.min(0.8, dur * 0.08),
+                Math.min(2.6, dur * 0.22),
+                dur * 0.44,
+                dur * 0.68,
+                Math.max(dur * 0.86, dur - 0.6),
+              ];
           const uniq = [];
-          for (const t of times) {
-            const ct = Math.max(0, Math.min(dur - 0.05, t));
-            if (!uniq.length || Math.abs(ct - uniq[uniq.length - 1]) >= 0.2) uniq.push(ct);
+          for (const t of rawTimes) {
+            const ct = Math.max(0.05, Math.min(dur - 0.08, t));
+            if (!uniq.length || Math.abs(ct - uniq[uniq.length - 1]) >= 0.25) uniq.push(ct);
           }
           const vw = vid.videoWidth || 480, vh = vid.videoHeight || 854, maxDim = 440;
           let cw = vw, ch = vh;
@@ -579,23 +623,28 @@
           }
           const cv = document.createElement("canvas");
           cv.width = cw; cv.height = ch;
-          const ctx2d = cv.getContext("2d");
+          const ctx2d = cv.getContext("2d", { willReadFrequently: true });
           const frames = [];
           for (const t of uniq) {
-            await new Promise((resSeek) => {
-              let settled = false;
-              const finish = () => { if (!settled) { settled = true; resSeek(); } };
-              const st = setTimeout(finish, 3500);
-              vid.onseeked = () => { clearTimeout(st); finish(); };
-              try { vid.currentTime = t; } catch (_) { clearTimeout(st); finish(); }
-            });
-            ctx2d.drawImage(vid, 0, 0, cw, ch);
-            frames.push(cv.toDataURL("image/jpeg", 0.74));
+            let shot = await seekAndDraw(t, cv, ctx2d, cw, ch);
+            // 自动跳过片头/转场/片尾黑场帧，自动微调抓真实有效画面
+            if (shot.dark && dur > 1.5) {
+              const deltas = t > dur * 0.7 ? [-0.6, -1.4, -2.4] : [0.55, 1.25, 2.2];
+              for (const delta of deltas) {
+                const nt = Math.max(0.08, Math.min(dur - 0.1, t + delta));
+                if (Math.abs(nt - vid.currentTime) < 0.03) continue;
+                const retry = await seekAndDraw(nt, cv, ctx2d, cw, ch);
+                if (!retry.dark) { shot = retry; break; }
+              }
+            }
+            frames.push(shot.url);
           }
           clearTimeout(timer); done = true; cleanup();
           resolve({ duration_sec: dur, frames });
         } catch (err) { clearTimeout(timer); fail(err && err.message ? err.message : "抽帧失败"); }
       };
+      vid.onloadeddata = runExtract;
+      vid.onloadedmetadata = () => setTimeout(runExtract, 450);
       vid.src = objUrl;
     });
   }
@@ -805,10 +854,10 @@
             <div class="cy-panel">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
                 <strong style="font-size:15.5px;color:#F8FAFC">⚖️ 批量视频对比实验室 · 内部同款 Skill</strong>
-                <span class="cy-hud-chip">本地抽帧 4帧/条 · 自动入专属库</span>
+                <span class="cy-hud-chip">本地抽帧 5帧/条（自动跳过黑场）· 自动入专属库</span>
               </div>
               <div style="font-size:12.5px;color:#94A3B8">
-                一次拖入或选择 <b>2~10 条</b> 自有视频（MP4 / MOV / WebM）或分镜图。浏览器本地自动按时间顺序抽取 4 帧关键画面，由 DeepSeek-V4.1-Flash 多模态引擎严格按照内部对比分析 Skill 输出横向报告，并永久存入你的专属加密报告库。
+                一次拖入或选择 <b>2~10 条</b> 自有视频（MP4 / MOV / WebM）或分镜图。浏览器本地自动按时间顺序抽取 5 帧有效关键画面（自动避开片头黑场），由 DeepSeek-V4.1-Flash 多模态引擎严格按照内部对比分析 Skill 输出完整横向报告，并永久存入你的专属加密报告库。
               </div>
               <input type="file" id="cyVidInput" accept="video/*,image/*" multiple style="display:none">
               <div class="cy-drop" id="cyVidDrop">
